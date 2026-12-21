@@ -20,9 +20,29 @@ Abra `http://localhost:3000` ou a porta exibida no terminal.
 
 ```sh
 pnpm check
-pnpm test server/auth.config.test.ts
+pnpm test
 pnpm build
 pnpm start
 ```
 
-`server/integration.test.ts` exige um MySQL descartável com as migrações aplicadas. `server/agents/llm.test.ts` faz chamadas reais ao provedor de IA e consome a cota dessa conta.
+A suíte padrão usa respostas simuladas de Gemini e Groq e testa autenticação sem banco. `pnpm test:integration` exige um MySQL descartável com as migrações aplicadas. `pnpm test:llm` é opcional, usa as chaves configuradas, faz chamadas reais ao provedor de IA e consome a cota dessa conta.
+
+### Integração com MySQL descartável
+
+Em um terminal Bash com Docker, Node.js 22 e pnpm 10.4.1, execute na raiz após instalar as dependências. Use somente um banco local vazio. Se a porta 3306 estiver ocupada, libere outra porta e ajuste a URL antes de continuar.
+
+```bash
+(
+  set -e
+  id=$(docker run -d --rm -p 127.0.0.1:3306:3306 -e MYSQL_RANDOM_ROOT_PASSWORD=yes -e MYSQL_DATABASE=app_test -e MYSQL_USER=runner -e MYSQL_PASSWORD=local_test mysql:8.4)
+  trap 'docker stop "$id"' EXIT
+  for i in {1..60}; do
+    if docker exec "$id" mysqladmin ping -h 127.0.0.1 --silent; then break; fi
+    sleep 2
+  done
+  docker exec "$id" mysqladmin ping -h 127.0.0.1 --silent
+  export DATABASE_URL=mysql://runner:local_test@127.0.0.1:3306/app_test
+  pnpm exec drizzle-kit migrate
+  pnpm test:integration
+)
+```
