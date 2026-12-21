@@ -20,9 +20,9 @@ Abra `http://localhost:3000` ou a porta exibida no terminal.
 
 ```sh
 pnpm check
-pnpm test server/auth.config.test.ts
+pnpm test
 pnpm build
 pnpm start
 ```
 
-`server/integration.test.ts` exige um MySQL descartável com as migrações aplicadas. `server/agents/llm.test.ts` faz chamadas reais ao provedor de IA e consome a cota dessa conta.
+A suíte padrão usa respostas simuladas de Gemini e Groq e testa autenticação sem banco. `pnpm test:integration` exige um MySQL descartável com as migrações aplicadas. `pnpm test:llm` é opcional, usa as chaves configuradas, faz chamadas reais ao provedor de IA e consome a cota dessa conta.

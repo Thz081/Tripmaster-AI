@@ -3,7 +3,7 @@ import path from "path";
 
 const templateRoot = path.resolve(import.meta.dirname);
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   root: templateRoot,
   resolve: {
     alias: {
@@ -14,6 +14,10 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["server/**/*.test.ts", "server/**/*.spec.ts"],
+    include: mode === "integration" ? ["server/integration.test.ts"]
+      : mode === "live" ? ["server/agents/llm.test.ts"]
+      : ["server/**/*.test.ts", "server/**/*.spec.ts"],
+    exclude: mode === "integration" || mode === "live" ? []
+      : ["server/integration.test.ts", "server/agents/llm.test.ts"],
   },
-});
+}));
