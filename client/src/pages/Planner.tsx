@@ -3,7 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PedidoForm } from "@/components/PedidoForm";
-import { Streamdown } from "streamdown";
+import { Markdown } from "@/components/Markdown";
 import { ArrowLeft, Loader2, CheckCircle2, AlertCircle, LogOut, User } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -143,8 +143,8 @@ export default function Planner() {
 
                 {/* Result Display */}
                 {isCompleted && session?.result && (
-                  <Card className="p-8 border-border/50 prose prose-invert max-w-none">
-                    <Streamdown>{session.result}</Streamdown>
+                  <Card className="p-5 sm:p-8">
+                    <Markdown>{session.result}</Markdown>
                   </Card>
                 )}
 
