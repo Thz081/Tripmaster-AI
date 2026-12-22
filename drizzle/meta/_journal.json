@@ -29,6 +29,13 @@
       "when": 1797915149310,
       "tag": "0003_email_unico",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1797915154139,
+      "tag": "0004_indice_roteiros",
+      "breakpoints": true
     }
   ]
 }
