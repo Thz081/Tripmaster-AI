@@ -59,13 +59,23 @@ export const authRouter = router({
 
       const passwordHash = await bcrypt.hash(input.password, 10);
 
-      const userId = await createUserLocal({
-        email: input.email,
-        username: input.username,
-        password: passwordHash,
-      });
+      try {
+        await createUserLocal({
+          email: input.email,
+          username: input.username,
+          password: passwordHash,
+        });
+      } catch (error) {
+        // Dois cadastros iguais ao mesmo tempo: o banco recusa o segundo
+        const causa = error instanceof Error ? error.cause ?? error : error;
+        if ((causa as { code?: string }).code !== "ER_DUP_ENTRY") throw error;
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Email ou nome de usuário já em uso",
+        });
+      }
 
-      return { success: true, userId };
+      return { success: true };
     }),
 
   login: publicProcedure
