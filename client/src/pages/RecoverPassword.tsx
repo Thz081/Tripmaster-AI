@@ -48,6 +48,7 @@ export default function RecoverPassword() {
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
+                autoComplete="email"
                 type="email"
                 placeholder="email@exemplo.com"
                 value={email}

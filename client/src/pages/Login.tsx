@@ -40,6 +40,8 @@ export default function Login() {
             <Label htmlFor="identifier">Email ou Nome de Usuário</Label>
             <Input
               id="identifier"
+              autoComplete="username"
+              autoCapitalize="none"
               type="text"
               placeholder="seunome ou email@exemplo.com"
               value={identifier}
@@ -56,6 +58,7 @@ export default function Login() {
             </div>
             <Input
               id="password"
+                autoComplete="current-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

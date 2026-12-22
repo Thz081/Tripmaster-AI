@@ -50,6 +50,7 @@ export default function ResetPassword() {
             <Label htmlFor="password">Nova Senha</Label>
             <Input
               id="password"
+                autoComplete="new-password"
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
