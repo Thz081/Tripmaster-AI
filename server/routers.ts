@@ -7,7 +7,7 @@ import {
   getUserSessions,
 } from "./db";
 import { executePipeline } from "./agents/pipeline";
-import { calculateProgress } from "./agents/utils";
+import { calcularProgresso } from "@shared/etapas";
 import { authRouter } from "./routers/authRouter";
 import { TRPCError } from "@trpc/server";
 
@@ -65,7 +65,7 @@ export const appRouter = router({
           }
 
           // Calculate progress
-          const progress = session.status === "completed" ? 100 : calculateProgress(session.currentAgent);
+          const progress = session.status === "completed" ? 100 : calcularProgresso(session.currentAgent);
 
           return {
             sessionId: session.id,
