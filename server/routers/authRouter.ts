@@ -19,14 +19,31 @@ import {
 } from "../db";
 
 const emailSchema = z.string().trim().toLowerCase().email("Email inválido");
+// O bcrypt ignora o que passa de 72 bytes
+const senhaSchema = z
+  .string()
+  .min(8, "A senha precisa ter pelo menos 8 caracteres")
+  .refine(
+    senha => new TextEncoder().encode(senha).length <= 72,
+    "A senha é longa demais"
+  );
 
 export const authRouter = router({
   register: publicProcedure
     .input(
       z.object({
         email: emailSchema,
-        username: z.string().min(3, "Nome de usuário muito curto"),
-        password: z.string().min(6, "Senha deve ter no mínimo 6 caracteres"),
+        // Sem @, para ninguém se cadastrar com o e-mail de outra pessoa
+        username: z
+          .string()
+          .trim()
+          .min(3, "Nome de usuário muito curto")
+          .max(30, "Nome de usuário muito longo")
+          .regex(
+            /^[\p{L}\p{N}._-]+$/u,
+            "Use letras, números, ponto, hífen ou sublinhado no nome de usuário"
+          ),
+        password: senhaSchema,
       })
     )
     .mutation(async ({ input }) => {
@@ -171,7 +188,7 @@ export const authRouter = router({
     .input(
       z.object({
         token: z.string(),
-        newPassword: z.string().min(6, "Senha deve ter no mínimo 6 caracteres"),
+        newPassword: senhaSchema,
       })
     )
     .mutation(async ({ input }) => {
