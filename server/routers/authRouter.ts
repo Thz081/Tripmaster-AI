@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -27,6 +28,9 @@ const senhaSchema = z
     senha => new TextEncoder().encode(senha).length <= 72,
     "A senha é longa demais"
   );
+/** O banco guarda só o hash: quem ler a tabela não consegue usar o link */
+const hashDoToken = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
 
 export const authRouter = router({
   register: publicProcedure
@@ -163,7 +167,7 @@ export const authRouter = router({
       resetLink.searchParams.set("token", resetToken);
       const expiry = new Date(Date.now() + 1000 * 60 * 60); // 1 hour
 
-      await updateUserResetToken(user.id, resetToken, expiry);
+      await updateUserResetToken(user.id, hashDoToken(resetToken), expiry);
 
       const transporter = nodemailer.createTransport({
         service: "gmail",
@@ -202,7 +206,7 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const user = await getUserByResetToken(input.token);
+      const user = await getUserByResetToken(hashDoToken(input.token));
 
       if (!user || !user.resetTokenExpiry || new Date() > user.resetTokenExpiry) {
         throw new TRPCError({
