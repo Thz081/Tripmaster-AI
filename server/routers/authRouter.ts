@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
 import { publicProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { ENV } from "../_core/env";
+import { abrirSessao, encerrarSessao } from "../_core/session";
 import {
   exigirLoginLiberado,
   falhasDeLogin,
@@ -33,6 +33,9 @@ const hashDoToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
 export const authRouter = router({
+  /** Quem está conectado, ou null */
+  me: publicProcedure.query(({ ctx }) => ctx.user),
+
   register: publicProcedure
     .input(
       z.object({
@@ -89,7 +92,7 @@ export const authRouter = router({
         password: z.string().min(1, "Senha obrigatória"),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const lockIdentifier = input.identifier.toLowerCase();
       if (!ENV.cookieSecret) {
         throw new TRPCError({
@@ -121,21 +124,14 @@ export const authRouter = router({
 
       falhasDeLogin.limpar(lockIdentifier);
 
-      const token = jwt.sign(
-        { userId: user.id },
-        ENV.cookieSecret,
-        { expiresIn: "7d" }
-      );
-
-      return {
-        token,
-        user: {
-          id: user.id,
-          email: user.email,
-          username: user.username,
-        },
-      };
+      abrirSessao(ctx.req, ctx.res, { id: user.id, password: user.password });
+      return { id: user.id, email: user.email, username: user.username };
     }),
+
+  logout: publicProcedure.mutation(({ ctx }) => {
+    encerrarSessao(ctx.req, ctx.res);
+    return { success: true };
+  }),
 
   recoverPassword: publicProcedure
     .input(

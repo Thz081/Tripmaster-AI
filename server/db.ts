@@ -35,6 +35,14 @@ export async function getUserByEmailOrUsername(identifier: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function getUserById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return user;
+}
+
 export async function createUserLocal(user: InsertUser) {
   const db = await getDb();
   if (!db) {

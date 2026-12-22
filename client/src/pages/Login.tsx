@@ -18,7 +18,7 @@ export default function Login() {
   const loginMutation = trpc.auth.login.useMutation({
     onSuccess: (data) => {
       toast.success("Login efetuado com sucesso!");
-      login(data.token, data.user);
+      login(data);
       setLocation("/planner");
     },
     onError: (error) => {

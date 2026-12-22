@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,7 +12,7 @@ import { trpc } from "@/lib/trpc";
 import { SessionHistory } from "@/components/SessionHistory";
 
 export default function Planner() {
-  const { isAuthenticated, logout, user } = useAuth();
+  const { logout, user } = useAuth();
   const [, navigate] = useLocation();
   const [originText, setOriginText] = useState("");
   const [days, setDays] = useState("");
@@ -26,13 +26,6 @@ export default function Planner() {
     { sessionId: sessionId || "" },
     { enabled: !!sessionId, refetchInterval: 2000 } // Poll every 2 seconds
   );
-
-  // Redirect if not authenticated
-  useEffect(() => {
-    if (!isAuthenticated) {
-      navigate("/");
-    }
-  }, [isAuthenticated, navigate]);
 
   const handleCreateSession = async () => {
     if (!inputText.trim() || inputText.length < 10) {
@@ -78,8 +71,6 @@ export default function Planner() {
     experiences: "Experiências",
     presentation: "Apresentação",
   };
-
-  if (!isAuthenticated) return null;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-secondary">
