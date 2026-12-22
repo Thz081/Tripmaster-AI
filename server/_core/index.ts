@@ -29,9 +29,8 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   const server = createServer(app);
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // As telas só enviam textos curtos
+  app.use(express.json({ limit: "100kb" }));
   // tRPC API
   app.use(
     "/api/trpc",
