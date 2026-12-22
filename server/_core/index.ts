@@ -29,6 +29,16 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  app.disable("x-powered-by");
+  app.use((_req, res, next) => {
+    res.set({
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      // O link de recuperação leva o token no endereço
+      "Referrer-Policy": "no-referrer",
+    });
+    next();
+  });
   // As telas só enviam textos curtos
   app.use(express.json({ limit: "100kb" }));
   // tRPC API
