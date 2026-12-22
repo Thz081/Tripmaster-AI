@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import { parse } from "cookie";
 import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
@@ -8,23 +7,15 @@ import { getUserById } from "../db";
 import { getSessionCookieOptions, SESSAO_MS } from "./cookies";
 import { ENV } from "./env";
 
-const conteudoSchema = z.object({ userId: z.number(), senha: z.string() });
-
-/** Muda junto com a senha. Assim, trocar a senha encerra as sessões abertas. */
-function marcaDaSenha(hash: string) {
-  return createHmac("sha256", ENV.cookieSecret)
-    .update(hash)
-    .digest("base64url")
-    .slice(0, 22);
-}
+const conteudoSchema = z.object({ userId: z.number(), versao: z.number() });
 
 export function abrirSessao(
   req: Request,
   res: Response,
-  user: { id: number; password: string }
+  user: { id: number; sessionVersion: number }
 ) {
   const token = jwt.sign(
-    { userId: user.id, senha: marcaDaSenha(user.password) },
+    { userId: user.id, versao: user.sessionVersion },
     ENV.cookieSecret,
     { expiresIn: SESSAO_MS / 1000 }
   );
@@ -52,7 +43,7 @@ export async function lerSessao(req: Request) {
   }
 
   const user = await getUserById(conteudo.userId);
-  if (!user?.password || marcaDaSenha(user.password) !== conteudo.senha) {
+  if (!user || user.sessionVersion !== conteudo.versao) {
     return null;
   }
   return { id: user.id, email: user.email, username: user.username };

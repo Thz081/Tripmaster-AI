@@ -16,6 +16,8 @@ export const users = mysqlTable("users", {
   openId: varchar("openId", { length: 64 }).unique(),
   username: varchar("username", { length: 64 }).unique(),
   password: varchar("password", { length: 255 }),
+  /** Aumenta quando a senha muda, para encerrar as sessões abertas */
+  sessionVersion: int("sessionVersion").default(1).notNull(),
   resetToken: varchar("resetToken", { length: 255 }),
   resetTokenExpiry: timestamp("resetTokenExpiry"),
   name: text("name"),

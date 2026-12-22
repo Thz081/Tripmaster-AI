@@ -84,7 +84,7 @@ export const authRouter = router({
       }
 
       if (ENV.cookieSecret) {
-        abrirSessao(ctx.req, ctx.res, { id, password: passwordHash });
+        abrirSessao(ctx.req, ctx.res, { id, sessionVersion: 1 });
       }
       return { id, email: input.email, username: input.username };
     }),
@@ -128,7 +128,7 @@ export const authRouter = router({
 
       falhasDeLogin.limpar(lockIdentifier);
 
-      abrirSessao(ctx.req, ctx.res, { id: user.id, password: user.password });
+      abrirSessao(ctx.req, ctx.res, user);
       return { id: user.id, email: user.email, username: user.username };
     }),
 

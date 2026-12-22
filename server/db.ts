@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { InsertUser, users, sessions, Session } from "../drizzle/schema";
 
@@ -90,6 +90,7 @@ export async function updateUserPassword(userId: number, passwordHash: string) {
 
   await db.update(users).set({
     password: passwordHash,
+    sessionVersion: sql`${users.sessionVersion} + 1`,
     updatedAt: new Date()
   }).where(eq(users.id, userId));
 }

@@ -36,6 +36,13 @@
       "when": 1797915154139,
       "tag": "0004_indice_roteiros",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797916174289,
+      "tag": "0005_versao_da_sessao",
+      "breakpoints": true
     }
   ]
 }
