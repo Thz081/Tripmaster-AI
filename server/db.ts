@@ -1,4 +1,4 @@
-import { eq, desc, or } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { InsertUser, users, sessions, Session } from "../drizzle/schema";
 
@@ -111,6 +111,41 @@ export async function createSession(
   });
 
   return sessionId;
+}
+
+/**
+ * Cria o roteiro se a pessoa não tiver outro em andamento.
+ * O bloqueio na linha do usuário evita dois pedidos simultâneos.
+ */
+export async function createSessionIfIdle(
+  userId: number,
+  inputText: string
+): Promise<string | null> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db.transaction(async tx => {
+    await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for("update");
+    const [emAndamento] = await tx
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          inArray(sessions.status, ["pending", "processing"])
+        )
+      )
+      .limit(1);
+    if (emAndamento) return null;
+
+    const id = crypto.randomUUID();
+    await tx.insert(sessions).values({ id, userId, inputText });
+    return id;
+  });
 }
 
 /**

@@ -2,7 +2,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
 import { z } from "zod";
 import {
-  createSession,
+  createSessionIfIdle,
   deleteSession,
   getSessionById,
   getUserSessions,
@@ -41,7 +41,16 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input, ctx }) => {
-        const sessionId = await createSession(ctx.user.id, input.inputText);
+        const sessionId = await createSessionIfIdle(
+          ctx.user.id,
+          input.inputText
+        );
+        if (!sessionId) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Espere o roteiro em andamento terminar para criar outro",
+          });
+        }
         void executePipeline(sessionId, input.inputText).catch(console.error);
         return { sessionId };
       }),
