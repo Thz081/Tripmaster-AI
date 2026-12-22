@@ -33,7 +33,7 @@ export default function RecoverPassword() {
       {submitted ? (
         <CardContent className="text-center py-6">
           <p className="text-muted-foreground mb-4">
-            Enviamos as instruções para o seu email. Por favor, verifique a caixa de entrada e spam.
+            Se houver uma conta com esse e-mail, o link chega em alguns minutos. Confira também o spam.
           </p>
           <Link href="/login">
             <Button variant="outline" className="w-full">
@@ -48,7 +48,7 @@ export default function RecoverPassword() {
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
-                autoComplete="email"
+              autoComplete="email"
                 type="email"
                 placeholder="email@exemplo.com"
                 value={email}
