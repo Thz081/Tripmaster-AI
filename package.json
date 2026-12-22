@@ -44,7 +44,7 @@
     "sonner": "^2.0.8",
     "superjson": "^1.13.3",
     "tailwind-merge": "^3.7.3",
-    "wouter": "3.7.1",
+    "wouter": "^3.7.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -68,13 +68,5 @@
     "vite": "^7.3.8",
     "vitest": "^2.1.9"
   },
-  "packageManager": "pnpm@10.4.1+sha512.c753b6c3ad7afa13af388fa6d808035a008e30ea9993f58c6663e2bc5ff21679aa834db094987129aa4d488b86df57f7b634981b2f827cdcacc698cc0cfb88af",
-  "pnpm": {
-    "patchedDependencies": {
-      "wouter@3.7.1": "patches/wouter@3.7.1.patch"
-    },
-    "overrides": {
-      "tailwindcss>nanoid": "3.3.7"
-    }
-  }
+  "packageManager": "pnpm@10.4.1+sha512.c753b6c3ad7afa13af388fa6d808035a008e30ea9993f58c6663e2bc5ff21679aa834db094987129aa4d488b86df57f7b634981b2f827cdcacc698cc0cfb88af"
 }
