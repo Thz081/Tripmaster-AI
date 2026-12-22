@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useLocation, Link } from "wouter";
+import { Link, Redirect } from "wouter";
+import { useAuth } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,12 +14,12 @@ export default function Register() {
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [, setLocation] = useLocation();
+  const { login, isAuthenticated } = useAuth();
 
   const registerMutation = trpc.auth.register.useMutation({
-    onSuccess: () => {
-      toast.success("Cadastro efetuado com sucesso! Faça login.");
-      setLocation("/login");
+    onSuccess: data => {
+      toast.success("Conta criada. Boa viagem!");
+      login(data);
     },
     onError: (error) => {
       toast.error(error.message || "Erro ao fazer cadastro");
@@ -29,6 +30,8 @@ export default function Register() {
     e.preventDefault();
     registerMutation.mutate({ email, username, password });
   };
+
+  if (isAuthenticated) return <Redirect to="/planner" replace />;
 
   return (
     <AuthLayout titulo="Criar conta" descricao="Planeje e guarde suas viagens">

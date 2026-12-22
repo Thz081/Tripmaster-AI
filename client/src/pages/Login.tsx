@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, Link } from "wouter";
+import { Link, Redirect } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -13,14 +13,12 @@ import { Loader2 } from "lucide-react";
 export default function Login() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [, setLocation] = useLocation();
-  const { login } = useAuth();
+  const { login, isAuthenticated } = useAuth();
 
   const loginMutation = trpc.auth.login.useMutation({
     onSuccess: (data) => {
       toast.success("Login efetuado com sucesso!");
       login(data);
-      setLocation("/planner");
     },
     onError: (error) => {
       toast.error(error.message || "Erro ao fazer login");
@@ -31,6 +29,8 @@ export default function Login() {
     e.preventDefault();
     loginMutation.mutate({ identifier, password });
   };
+
+  if (isAuthenticated) return <Redirect to="/planner" replace />;
 
   return (
     <AuthLayout titulo="Entrar" descricao="Acesse seus roteiros">

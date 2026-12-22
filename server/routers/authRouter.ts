@@ -53,7 +53,7 @@ export const authRouter = router({
         password: senhaSchema,
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const existingUser = await getUserByEmailOrUsername(input.email);
       const existingUserByName = await getUserByEmailOrUsername(input.username);
 
@@ -66,8 +66,9 @@ export const authRouter = router({
 
       const passwordHash = await bcrypt.hash(input.password, 10);
 
+      let id: number;
       try {
-        await createUserLocal({
+        id = await createUserLocal({
           email: input.email,
           username: input.username,
           password: passwordHash,
@@ -82,7 +83,10 @@ export const authRouter = router({
         });
       }
 
-      return { success: true };
+      if (ENV.cookieSecret) {
+        abrirSessao(ctx.req, ctx.res, { id, password: passwordHash });
+      }
+      return { id, email: input.email, username: input.username };
     }),
 
   login: publicProcedure
