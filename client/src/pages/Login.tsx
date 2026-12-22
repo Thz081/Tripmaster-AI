@@ -77,7 +77,7 @@ export default function Login() {
           </Button>
           <div className="text-sm text-center text-muted-foreground">
             Não tem uma conta?{" "}
-            <Link href="/register" className="text-primary hover:underline">
+            <Link href="/register" className="text-primary underline underline-offset-4">
               Cadastre-se
             </Link>
           </div>

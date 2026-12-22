@@ -86,7 +86,7 @@ export default function Register() {
           </Button>
           <div className="text-sm text-center text-muted-foreground">
             Já tem uma conta?{" "}
-            <Link href="/login" className="text-primary hover:underline">
+            <Link href="/login" className="text-primary underline underline-offset-4">
               Faça login
             </Link>
           </div>

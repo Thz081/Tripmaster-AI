@@ -68,7 +68,7 @@ export default function RecoverPassword() {
             </Button>
             <div className="text-sm text-center text-muted-foreground">
               Lembrou a senha?{" "}
-              <Link href="/login" className="text-primary hover:underline">
+              <Link href="/login" className="text-primary underline underline-offset-4">
                 Voltar para login
               </Link>
             </div>
