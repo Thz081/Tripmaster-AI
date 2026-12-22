@@ -5,7 +5,11 @@ import nodemailer from "nodemailer";
 import { publicProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { ENV } from "../_core/env";
-import { exigirLoginLiberado, falhasDeLogin } from "../limites";
+import {
+  exigirLoginLiberado,
+  falhasDeLogin,
+  pedidosDeRecuperacao,
+} from "../limites";
 import {
   getUserByEmailOrUsername,
   createUserLocal,
@@ -14,11 +18,13 @@ import {
   getUserByResetToken,
 } from "../db";
 
+const emailSchema = z.string().trim().toLowerCase().email("Email inválido");
+
 export const authRouter = router({
   register: publicProcedure
     .input(
       z.object({
-        email: z.string().email("Email inválido"),
+        email: emailSchema,
         username: z.string().min(3, "Nome de usuário muito curto"),
         password: z.string().min(6, "Senha deve ter no mínimo 6 caracteres"),
       })
@@ -103,7 +109,7 @@ export const authRouter = router({
   recoverPassword: publicProcedure
     .input(
       z.object({
-        email: z.string().email("Email inválido"),
+        email: emailSchema,
       })
     )
     .mutation(async ({ input }) => {
@@ -115,8 +121,12 @@ export const authRouter = router({
         });
       }
 
+      // Responde como sucesso para não revelar se o e-mail existe
+      if (pedidosDeRecuperacao.atingido(input.email)) return { success: true };
+      pedidosDeRecuperacao.registrar(input.email);
+
       const user = await getUserByEmailOrUsername(input.email);
-      if (!user) {
+      if (user?.email?.toLowerCase() !== input.email) {
         // Return success even if not found to prevent user enumeration
         return { success: true };
       }
