@@ -5,6 +5,7 @@ import nodemailer from "nodemailer";
 import { publicProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { ENV } from "../_core/env";
+import { exigirLoginLiberado, falhasDeLogin } from "../limites";
 import {
   getUserByEmailOrUsername,
   createUserLocal,
@@ -12,41 +13,6 @@ import {
   updateUserResetToken,
   getUserByResetToken,
 } from "../db";
-
-// Brute Force Protection (In-memory)
-// Keys: IP address or email/username
-// Values: { attempts: number, lockedUntil: number }
-const bruteForceMap = new Map<string, { attempts: number; lockedUntil: number }>();
-const MAX_ATTEMPTS = 5;
-const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
-
-function checkBruteForce(identifier: string) {
-  const record = bruteForceMap.get(identifier);
-  if (record) {
-    if (Date.now() < record.lockedUntil) {
-      throw new TRPCError({
-        code: "TOO_MANY_REQUESTS",
-        message: "Muitas tentativas falhas. Tente novamente em 15 minutos.",
-      });
-    } else if (Date.now() >= record.lockedUntil && record.attempts >= MAX_ATTEMPTS) {
-      // Reset after lockout period
-      bruteForceMap.delete(identifier);
-    }
-  }
-}
-
-function recordFailedAttempt(identifier: string) {
-  const record = bruteForceMap.get(identifier) || { attempts: 0, lockedUntil: 0 };
-  record.attempts += 1;
-  if (record.attempts >= MAX_ATTEMPTS) {
-    record.lockedUntil = Date.now() + LOCKOUT_MS;
-  }
-  bruteForceMap.set(identifier, record);
-}
-
-function clearFailedAttempts(identifier: string) {
-  bruteForceMap.delete(identifier);
-}
 
 export const authRouter = router({
   register: publicProcedure
@@ -94,12 +60,12 @@ export const authRouter = router({
           message: "Autenticação indisponível.",
         });
       }
-      checkBruteForce(lockIdentifier);
+      exigirLoginLiberado(lockIdentifier);
 
       const user = await getUserByEmailOrUsername(input.identifier);
 
       if (!user || !user.password) {
-        recordFailedAttempt(lockIdentifier);
+        falhasDeLogin.registrar(lockIdentifier);
         throw new TRPCError({
           code: "UNAUTHORIZED",
           message: "Credenciais inválidas",
@@ -109,14 +75,14 @@ export const authRouter = router({
       const isValid = await bcrypt.compare(input.password, user.password);
 
       if (!isValid) {
-        recordFailedAttempt(lockIdentifier);
+        falhasDeLogin.registrar(lockIdentifier);
         throw new TRPCError({
           code: "UNAUTHORIZED",
           message: "Credenciais inválidas",
         });
       }
 
-      clearFailedAttempts(lockIdentifier);
+      falhasDeLogin.limpar(lockIdentifier);
 
       const token = jwt.sign(
         { userId: user.id },
