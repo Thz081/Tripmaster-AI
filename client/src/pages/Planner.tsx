@@ -54,6 +54,7 @@ export default function Planner() {
             <SessionHistory
               currentSessionId={id ?? null}
               onSelectSession={abrir}
+              onDeleted={excluido => excluido === id && novo()}
             />
           </Card>
         </aside>

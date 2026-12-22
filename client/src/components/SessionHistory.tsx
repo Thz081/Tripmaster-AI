@@ -1,88 +1,143 @@
+import { useState } from "react";
+import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { Trash2 } from "lucide-react";
-import { trpc } from "@/lib/trpc";
+import { trpc, type RouterOutputs } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
+import { lerPedido } from "@shared/pedido";
+
+type Item = RouterOutputs["sessions"]["list"][number];
+
+const SITUACAO: Record<Item["status"], { nome: string; cor: string }> = {
+  pending: { nome: "Na fila", cor: "text-blue-800 dark:text-blue-300" },
+  processing: { nome: "Gerando", cor: "text-blue-800 dark:text-blue-300" },
+  completed: { nome: "Pronto", cor: "text-green-800 dark:text-green-300" },
+  error: { nome: "Falhou", cor: "text-red-800 dark:text-red-300" },
+};
 
 interface SessionHistoryProps {
-  onSelectSession: (id: string) => void;
   currentSessionId: string | null;
+  onSelectSession: (id: string) => void;
+  onDeleted: (id: string) => void;
 }
 
-export function SessionHistory({ onSelectSession, currentSessionId }: SessionHistoryProps) {
-  const listSessionsQuery = trpc.sessions.list.useQuery();
-  const deleteSessionMutation = trpc.sessions.delete.useMutation({
-    onSuccess: () => {
-      listSessionsQuery.refetch();
+export function SessionHistory({
+  currentSessionId,
+  onSelectSession,
+  onDeleted,
+}: SessionHistoryProps) {
+  const [excluindo, setExcluindo] = useState<Item | null>(null);
+  const lista = trpc.sessions.list.useQuery();
+  const excluir = trpc.sessions.delete.useMutation({
+    onSuccess: (_data, { sessionId }) => {
+      void lista.refetch();
+      onDeleted(sessionId);
+      toast.success("Roteiro excluído");
     },
+    onError: error => toast.error(error.message),
   });
 
-  if (listSessionsQuery.isLoading) {
-    return <div className="text-center py-8"><Spinner /></div>;
+  if (lista.isLoading) return <Spinner className="mx-auto my-6" />;
+
+  if (lista.isError) {
+    return (
+      <div className="space-y-3 text-sm">
+        <p>Não foi possível carregar o histórico.</p>
+        <Button variant="outline" size="sm" onClick={() => lista.refetch()}>
+          Tentar de novo
+        </Button>
+      </div>
+    );
   }
 
-  if (!listSessionsQuery.data || listSessionsQuery.data.length === 0) {
+  if (!lista.data?.length) {
     return (
-      <p className="text-sm text-muted-foreground text-center py-8">
-        Nenhuma sessão anterior
+      <p className="py-4 text-center text-sm text-muted-foreground">
+        Seus roteiros vão aparecer aqui.
       </p>
     );
   }
 
-  const handleDelete = (e: React.MouseEvent, sessionId: string) => {
-    e.stopPropagation();
-    if (confirm("Deseja realmente excluir este histórico?")) {
-      deleteSessionMutation.mutate({ sessionId });
-    }
-  };
-
   return (
-    <div className="space-y-2 max-h-96 overflow-y-auto">
-      {listSessionsQuery.data.map((session) => (
-        <div
-          key={session.sessionId}
-          onClick={() => onSelectSession(session.sessionId)}
-          className={`p-3 rounded-lg border cursor-pointer transition-colors relative group ${
-            currentSessionId === session.sessionId 
-              ? "bg-primary/20 border-primary" 
-              : "bg-secondary/50 border-border hover:border-primary/50"
-          }`}
-        >
-          <div className="flex justify-between items-start gap-2">
-            <p className="text-xs font-medium text-foreground line-clamp-2">
-              {session.inputText}
-            </p>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive shrink-0"
-              onClick={(e) => handleDelete(e, session.sessionId)}
-              disabled={deleteSessionMutation.isPending}
+    <>
+      <ul className="max-h-96 space-y-2 overflow-y-auto p-1 -m-1">
+        {lista.data.map(item => {
+          const { texto } = lerPedido(item.inputText);
+          const situacao = SITUACAO[item.status];
+          const aberto = item.sessionId === currentSessionId;
+          return (
+            <li
+              key={item.sessionId}
+              className={cn(
+                "flex items-start gap-1 rounded-lg border p-1 transition-colors hover:border-primary/50",
+                aberto && "border-primary bg-primary/10"
+              )}
             >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </div>
-          <div className="flex items-center justify-between mt-2">
-            <span className="text-xs text-muted-foreground">
-              {new Date(session.createdAt).toLocaleDateString("pt-BR")}
-            </span>
-            <span
-              className={`text-xs font-medium px-2 py-1 rounded ${
-                session.status === "completed"
-                  ? "bg-green-500/20 text-green-600"
-                  : session.status === "error"
-                  ? "bg-red-500/20 text-red-600"
-                  : "bg-blue-500/20 text-blue-600"
-              }`}
+              <button
+                type="button"
+                className="min-w-0 flex-1 rounded-md p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-current={aberto || undefined}
+                onClick={() => onSelectSession(item.sessionId)}
+              >
+                <span className="line-clamp-2 text-sm font-medium">
+                  {texto}
+                </span>
+                <span className="mt-1 flex gap-2 text-xs">
+                  <span className="opacity-80">
+                    {item.createdAt.toLocaleDateString("pt-BR")}
+                  </span>
+                  <span className={cn("font-medium", situacao.cor)}>
+                    {situacao.nome}
+                  </span>
+                </span>
+              </button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Excluir roteiro: ${texto.slice(0, 60)}`}
+                onClick={() => setExcluindo(item)}
+              >
+                <Trash2 />
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <AlertDialog
+        open={excluindo !== null}
+        onOpenChange={aberto => !aberto && setExcluindo(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir este roteiro?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Não dá para recuperar depois.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() =>
+                excluindo && excluir.mutate({ sessionId: excluindo.sessionId })
+              }
             >
-              {session.status === "completed"
-                ? "Concluído"
-                : session.status === "error"
-                ? "Erro"
-                : "Processando"}
-            </span>
-          </div>
-        </div>
-      ))}
-    </div>
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
