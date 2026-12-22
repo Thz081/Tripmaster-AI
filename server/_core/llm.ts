@@ -26,6 +26,9 @@ function escolherProvedor(preferido?: Provedor): Provedor {
   return preferido ?? (ENV.llmProvider === "groq" ? "groq" : "gemini");
 }
 
+/** Tempo máximo de uma resposta, para o roteiro não ficar preso */
+const LIMITE_RESPOSTA_MS = 90_000;
+
 const esperar = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
@@ -57,6 +60,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
         authorization: `Bearer ${chaves[(tentativa - 1) % chaves.length]}`,
       },
       body: corpo,
+      signal: AbortSignal.timeout(LIMITE_RESPOSTA_MS),
     });
     if (resposta.ok) return (await resposta.json()) as InvokeResult;
 
