@@ -18,7 +18,7 @@ export default function Home() {
       <nav className="sticky top-0 z-50 border-b border-border/40 bg-background/80 backdrop-blur-md">
         <div className="container flex items-center justify-between py-4">
           <div className="flex items-center gap-2">
-            <img src="/logo.png" alt="TripMaster AI Logo" className="w-8 h-8 rounded-lg object-cover" />
+            <img src="/logo.webp" alt="TripMaster AI Logo" className="w-8 h-8 rounded-lg object-cover" />
             <span className="text-xl font-bold text-foreground">TripMaster AI</span>
           </div>
           <div className="flex items-center gap-4">
@@ -193,7 +193,7 @@ export default function Home() {
         <div className="container">
           <div className="flex flex-col md:flex-row justify-between items-center">
             <div className="flex items-center gap-2 mb-4 md:mb-0">
-              <img src="/logo.png" alt="TripMaster AI Logo" className="w-6 h-6 rounded object-cover" />
+              <img src="/logo.webp" alt="TripMaster AI Logo" className="w-6 h-6 rounded object-cover" />
               <span className="font-semibold text-foreground">TripMaster AI</span>
             </div>
             <p className="text-sm text-muted-foreground">

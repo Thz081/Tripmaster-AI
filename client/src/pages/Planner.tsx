@@ -89,7 +89,7 @@ export default function Planner() {
             className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
             onClick={() => navigate("/")}
           >
-            <img src="/logo.png" alt="TripMaster AI Logo" className="w-8 h-8 rounded-lg object-cover" />
+            <img src="/logo.webp" alt="TripMaster AI Logo" className="w-8 h-8 rounded-lg object-cover" />
             <h1 className="text-xl sm:text-2xl font-bold text-foreground truncate">TRIPMASTER AI</h1>
           </div>
           <div className="flex-1" />

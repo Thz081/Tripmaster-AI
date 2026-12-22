@@ -44,7 +44,7 @@ export default function Login() {
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
           <div className="flex justify-center mb-4">
-            <img src="/logo.png" alt="TripMaster AI Logo" className="w-20 h-20 rounded-2xl object-cover shadow-lg" />
+            <img src="/logo.webp" alt="TripMaster AI Logo" className="w-20 h-20 rounded-2xl object-cover shadow-lg" />
           </div>
           <CardTitle className="text-2xl font-bold text-center">TripMaster AI</CardTitle>
           <CardDescription className="text-center">
