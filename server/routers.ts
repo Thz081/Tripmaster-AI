@@ -32,9 +32,7 @@ export const appRouter = router({
           const sessionId = await createSession(ctx.user.id, input.inputText);
 
           // Start the pipeline asynchronously (don't wait for it)
-          executePipeline(sessionId, input.inputText).catch((error) => {
-            console.error(`[Pipeline Error] Session ${sessionId}:`, error);
-          });
+          void executePipeline(sessionId, input.inputText).catch(console.error);
 
           return {
             sessionId,

@@ -75,12 +75,12 @@ export async function executePipeline(
     // Finalize
     await updateSessionResult(sessionId, context.presentation || "");
     await updateSessionStatus(sessionId, "completed");
-
-    // TODO: Send notification to owner with destination and budget
   } catch (error) {
-    // Handle errors from agents
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    await updateSessionError(sessionId, errorMessage);
-    throw error;
+    // O motivo técnico fica no log. A pessoa recebe uma mensagem que ela entende
+    console.error(`[Roteiro ${sessionId}]`, error);
+    await updateSessionError(
+      sessionId,
+      "Não foi possível gerar o roteiro agora. Tente de novo em alguns minutos."
+    );
   }
 }
