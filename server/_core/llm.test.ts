@@ -27,3 +27,21 @@ for (const providerOverride of ["gemini", "groq"] as const) {
     await expect(invokeLLM(request)).rejects.toThrow(/503/);
   });
 }
+
+it("troca de chave quando a Groq atinge o limite", async () => {
+  vi.useFakeTimers();
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(new Response("limite", { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ choices: [] }));
+  vi.stubGlobal("fetch", fetchMock);
+  const resposta = invokeLLM({
+    providerOverride: "groq",
+    messages: [{ role: "user", content: "Recife" }],
+  });
+  await vi.runAllTimersAsync();
+  await resposta;
+  const chaves = fetchMock.mock.calls.map(c => c[1].headers.authorization);
+  expect(chaves).toEqual(["Bearer chave-1", "Bearer chave-2"]);
+  vi.useRealTimers();
+});
