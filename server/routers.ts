@@ -3,6 +3,7 @@ import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
 import { z } from "zod";
 import {
   createSession,
+  deleteSession,
   getSessionById,
   getUserSessions,
 } from "./db";
@@ -11,117 +12,71 @@ import { calcularProgresso } from "@shared/etapas";
 import { authRouter } from "./routers/authRouter";
 import { TRPCError } from "@trpc/server";
 
+/** Responde igual para roteiro inexistente e roteiro de outra pessoa */
+async function buscarRoteiroDaPessoa(sessionId: string, userId: number) {
+  const session = await getSessionById(sessionId);
+  if (!session || session.userId !== userId) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Roteiro não encontrado",
+    });
+  }
+  return session;
+}
+
 export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
 
   sessions: router({
-    /**
-     * Create a new travel planning session
-     * Starts the pipeline of 8 agents
-     */
+    /** Cria o roteiro e inicia os agentes sem esperar o resultado */
     create: protectedProcedure
       .input(
         z.object({
-          inputText: z.string().min(10, "Input must be at least 10 characters"),
+          inputText: z
+            .string()
+            .trim()
+            .min(10, "Descreva a viagem com pelo menos 10 caracteres")
+            .max(4000, "Descreva a viagem em até 4.000 caracteres"),
         })
       )
       .mutation(async ({ input, ctx }) => {
-        try {
-          // Create session in database using authenticated user
-          const sessionId = await createSession(ctx.user.id, input.inputText);
-
-          // Start the pipeline asynchronously (don't wait for it)
-          void executePipeline(sessionId, input.inputText).catch(console.error);
-
-          return {
-            sessionId,
-            status: "pending",
-            createdAt: new Date(),
-          };
-        } catch (error) {
-          throw new Error(`Failed to create session: ${error}`);
-        }
+        const sessionId = await createSession(ctx.user.id, input.inputText);
+        void executePipeline(sessionId, input.inputText).catch(console.error);
+        return { sessionId };
       }),
 
-    /**
-     * Get a specific session by ID
-     * Returns status and result if completed
-     */
     get: protectedProcedure
       .input(z.object({ sessionId: z.string() }))
       .query(async ({ input, ctx }) => {
-        try {
-          const session = await getSessionById(input.sessionId);
-
-          if (!session) {
-            throw new Error("Session not found");
-          }
-
-          if (session.userId !== ctx.user.id) {
-            throw new TRPCError({ code: "UNAUTHORIZED", message: "Unauthorized session access" });
-          }
-
-          // Calculate progress
-          const progress = session.status === "completed" ? 100 : calcularProgresso(session.currentAgent);
-
-          return {
-            sessionId: session.id,
-            status: session.status,
-            currentAgent: session.currentAgent,
-            progress: progress,
-            result: session.result,
-            errorMessage: session.errorMessage,
-            createdAt: session.createdAt,
-            completedAt: session.completedAt,
-          };
-        } catch (error) {
-          throw new Error(`Failed to get session: ${error}`);
-        }
-      }),
-
-    /**
-     * List all sessions
-     */
-    list: protectedProcedure.query(async ({ ctx }) => {
-      try {
-        const sessions = await getUserSessions(ctx.user.id);
-
-        return sessions.map((session) => ({
+        const session = await buscarRoteiroDaPessoa(
+          input.sessionId,
+          ctx.user.id
+        );
+        return {
           sessionId: session.id,
           inputText: session.inputText,
           status: session.status,
+          currentAgent: session.currentAgent,
+          progress:
+            session.status === "completed"
+              ? 100
+              : calcularProgresso(session.currentAgent),
+          result: session.result,
+          errorMessage: session.errorMessage,
           createdAt: session.createdAt,
           completedAt: session.completedAt,
-          hasResult: !!session.result,
-        }));
-      } catch (error) {
-        throw new Error(`Failed to list sessions: ${error}`);
-      }
-    }),
+        };
+      }),
 
-    /**
-     * Delete a session
-     */
+    list: protectedProcedure.query(({ ctx }) => getUserSessions(ctx.user.id)),
+
     delete: protectedProcedure
       .input(z.object({ sessionId: z.string() }))
       .mutation(async ({ input, ctx }) => {
-        try {
-          // Verify session exists and belongs to user
-          const session = await getSessionById(input.sessionId);
-          if (!session) {
-            throw new Error("Session not found");
-          }
-          if (session.userId !== ctx.user.id) {
-            throw new TRPCError({ code: "UNAUTHORIZED", message: "Unauthorized" });
-          }
-
-          const { deleteSession } = await import("./db");
-          await deleteSession(input.sessionId);
-          return { success: true };
-        } catch (error) {
-          throw new Error(`Failed to delete session: ${error}`);
-        }
+        await buscarRoteiroDaPessoa(input.sessionId, ctx.user.id);
+        await deleteSession(input.sessionId);
+        return { success: true };
       }),
   }),
 });

@@ -134,14 +134,20 @@ export async function getSessionById(sessionId: string): Promise<Session | undef
 /**
  * Get all sessions for a user
  */
-export async function getUserSessions(userId: number): Promise<Session[]> {
+export async function getUserSessions(userId: number) {
   const db = await getDb();
   if (!db) {
     throw new Error("Database not available");
   }
 
-  return await db
-    .select()
+  // Sem o contexto e o roteiro, que pesam e só aparecem ao abrir
+  return db
+    .select({
+      sessionId: sessions.id,
+      inputText: sessions.inputText,
+      status: sessions.status,
+      createdAt: sessions.createdAt,
+    })
     .from(sessions)
     .where(eq(sessions.userId, userId))
     .orderBy(desc(sessions.createdAt));
