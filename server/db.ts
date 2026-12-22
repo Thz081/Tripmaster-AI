@@ -197,13 +197,13 @@ export async function getUserSessions(userId: number) {
 }
 
 /**
- * Update session status and current agent
+ * Muda a situação e a etapa. Devolve false se o roteiro não existe mais.
  */
 export async function updateSessionStatus(
   sessionId: string,
   status: "pending" | "processing" | "completed" | "error",
   currentAgent?: string
-): Promise<void> {
+): Promise<boolean> {
   const db = await getDb();
   if (!db) {
     throw new Error("Database not available");
@@ -222,10 +222,11 @@ export async function updateSessionStatus(
     updateData.completedAt = new Date();
   }
 
-  await db
+  const [result] = await db
     .update(sessions)
     .set(updateData)
     .where(eq(sessions.id, sessionId));
+  return result.affectedRows > 0;
 }
 
 /**

@@ -13,7 +13,10 @@ vi.mock("../db", () => ({
 }));
 
 const agente = vi.mocked(runAgent);
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(db.updateSessionStatus).mockResolvedValue(true);
+});
 
 it("executa as etapas na ordem e salva o roteiro", async () => {
   agente.mockImplementation(async (id: string) =>
@@ -33,4 +36,14 @@ it("não mostra o erro técnico para a pessoa", async () => {
   expect(mensagem).toContain("Tente de novo");
   expect(mensagem).not.toContain("401");
   expect(db.updateSessionResult).not.toHaveBeenCalled();
+});
+
+it("para de chamar a IA quando o roteiro é excluído", async () => {
+  agente.mockResolvedValue("ok");
+  vi.mocked(db.updateSessionStatus)
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false);
+  await executePipeline("s3", "Recife em julho");
+  expect(agente).toHaveBeenCalledTimes(1);
+  expect(db.updateSessionError).not.toHaveBeenCalled();
 });
