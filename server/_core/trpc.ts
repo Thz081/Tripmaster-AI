@@ -21,6 +21,3 @@ const isAuthed = t.middleware(({ ctx, next }) => {
 });
 
 export const protectedProcedure = t.procedure.use(isAuthed);
-
-// Dummy admin procedure (no auth required for MVP)
-export const adminProcedure = t.procedure;
