@@ -62,8 +62,8 @@ export default function Home() {
                   <p className="text-sm text-muted-foreground">Personalizado</p>
                 </div>
                 <div>
-                  <div className="text-2xl font-bold text-primary">&lt;1min</div>
-                  <p className="text-sm text-muted-foreground">Tempo de Resposta</p>
+                  <div className="text-2xl font-bold text-primary">PDF</div>
+                  <p className="text-sm text-muted-foreground">Para levar na viagem</p>
                 </div>
               </div>
             </div>
@@ -74,7 +74,7 @@ export default function Home() {
               <div className="relative h-full rounded-3xl border border-border/50 bg-card p-8 flex flex-col justify-center items-center">
                 <div className="space-y-6 w-full">
                   <div className="space-y-2">
-                    <p className="text-sm font-medium text-muted-foreground">Exemplo de Input</p>
+                    <p className="text-sm font-medium text-muted-foreground">Exemplo de pedido</p>
                     <div className="p-4 rounded-lg bg-secondary/50 border border-border">
                       <p className="text-sm text-foreground">
                         Quero viajar com minha família para o Nordeste em julho, foco em praias e cultura, até R$ 6.000.
@@ -82,10 +82,10 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <p className="text-sm font-medium text-muted-foreground">Resultado Gerado</p>
+                    <p className="text-sm font-medium text-muted-foreground">Exemplo de resultado</p>
                     <div className="space-y-2">
                       <div className="p-3 rounded-lg bg-primary/10 border border-primary/20">
-                        <p className="text-xs font-medium text-primary">✓ Destino: Fernando de Noronha</p>
+                        <p className="text-xs font-medium text-primary">✓ Destino: João Pessoa e litoral sul</p>
                       </div>
                       <div className="p-3 rounded-lg bg-primary/10 border border-primary/20">
                         <p className="text-xs font-medium text-primary">✓ Transporte: R$ 1.600</p>
