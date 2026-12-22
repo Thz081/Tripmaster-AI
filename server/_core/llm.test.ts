@@ -2,7 +2,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { invokeLLM } from "./llm";
 
 vi.mock("./env", () => ({
-  ENV: { llmProvider: "gemini", geminiApiKey: "test", groqApiKey: "test" },
+  ENV: {
+    llmProvider: "gemini",
+    geminiApiKey: "test",
+    geminiModel: "gemini-teste",
+    groqApiKeys: ["chave-1", "chave-2"],
+    groqModel: "groq-teste",
+  },
 }));
 afterEach(() => { vi.unstubAllGlobals(); });
 

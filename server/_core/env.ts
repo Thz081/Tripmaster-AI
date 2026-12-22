@@ -7,8 +7,7 @@ export const ENV = {
   isProduction: process.env.NODE_ENV === "production",
   forgeApiUrl: process.env.BUILT_IN_FORGE_API_URL ?? "",
   forgeApiKey: process.env.BUILT_IN_FORGE_API_KEY ?? "",
-  llmProvider: process.env.LLM_PROVIDER ?? "groq",
-  groqApiKey: process.env.GROQ_API_KEY ?? "",
+  llmProvider: process.env.LLM_PROVIDER || "gemini",
   groqApiKeys: (process.env.GROQ_API_KEYS || process.env.GROQ_API_KEY || "").split(",").map(k => k.trim()).filter(Boolean),
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
   // A Groq desligou o llama-3.3-70b-versatile em 16/08/2026 e o Google

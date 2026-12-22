@@ -75,8 +75,7 @@ export async function runAgent<T = string>(
         throw new Error(`No response from LLM for agent "${agentName}"`);
       }
 
-      // Ensure content is a string
-      const contentStr = typeof content === 'string' ? content : JSON.stringify(content);
+      const contentStr = content;
       
       if (schema) {
         try {
