@@ -67,6 +67,15 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
+
+  // Ao atualizar a versão, termina os pedidos em andamento antes de sair
+  const encerrar = () => {
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.once("SIGTERM", encerrar);
+  process.once("SIGINT", encerrar);
 }
 
 startServer().catch(console.error);
