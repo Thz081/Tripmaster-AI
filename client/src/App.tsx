@@ -35,7 +35,7 @@ function Router() {
       <Route path={"/register"} component={Register} />
       <Route path={"/recover-password"} component={RecoverPassword} />
       <Route path={"/reset-password"} component={ResetPassword} />
-      <Route path={"/planner"}><PrivateRoute component={Planner} /></Route>
+      <Route path={"/planner/:id?"}><PrivateRoute component={Planner} /></Route>
       <Route component={NotFound} />
     </Switch>
   );
