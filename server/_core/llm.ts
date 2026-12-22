@@ -293,12 +293,7 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
 
   const resolvedProvider = ((params.providerOverride && params.providerOverride !== "auto") ? params.providerOverride : (ENV.llmProvider === "auto" ? "gemini" : (ENV.llmProvider || "groq"))) as "groq" | "gemini" | "auto";
 
-  let model = "gemini-2.5-flash";
-  if (resolvedProvider === "groq") {
-    model = "llama-3.3-70b-versatile";
-  } else if (resolvedProvider === "gemini") {
-    model = "gemini-2.5-flash"; // Volta para o Gemini 2.5 Flash conforme pedido
-  }
+  const model = resolvedProvider === "groq" ? ENV.groqModel : ENV.geminiModel;
   
   const payload: Record<string, unknown> = {
     model,
