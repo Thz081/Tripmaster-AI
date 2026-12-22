@@ -2,58 +2,24 @@ import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { PedidoForm } from "@/components/PedidoForm";
 import { Streamdown } from "streamdown";
-import { ArrowLeft, Send, Loader2, CheckCircle2, AlertCircle, Trash2, LogOut, User } from "lucide-react";
+import { ArrowLeft, Loader2, CheckCircle2, AlertCircle, LogOut, User } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { SessionHistory } from "@/components/SessionHistory";
+import { PEDIDO_VAZIO } from "@shared/pedido";
 
 export default function Planner() {
   const { logout, user } = useAuth();
   const [, navigate] = useLocation();
-  const [originText, setOriginText] = useState("");
-  const [days, setDays] = useState("");
-  const [inputText, setInputText] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
 
   // tRPC hooks
-  const createSessionMutation = trpc.sessions.create.useMutation();
   const getSessionQuery = trpc.sessions.get.useQuery(
     { sessionId: sessionId || "" },
     { enabled: !!sessionId, refetchInterval: 2000 } // Poll every 2 seconds
   );
-
-  const handleCreateSession = async () => {
-    if (!inputText.trim() || inputText.length < 10) {
-      alert("Por favor, descreva sua viagem com pelo menos 10 caracteres.");
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      let finalInputText = inputText;
-      if (originText.trim() || days.trim()) {
-        finalInputText = `[Metadados da Viagem]\n`;
-        if (originText.trim()) finalInputText += `Saindo de: ${originText.trim()}\n`;
-        if (days.trim()) finalInputText += `Duração desejada: ${days.trim()} dias\n`;
-        finalInputText += `\n[Preferências]\n${inputText}`;
-      }
-
-      const result = await createSessionMutation.mutateAsync({
-        inputText: finalInputText,
-      });
-      setSessionId(result.sessionId);
-      setInputText("");
-    } catch (error) {
-      alert(`Erro ao criar sessão: ${error}`);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const session = getSessionQuery.data;
   const isProcessing = session?.status === "processing";
@@ -111,100 +77,7 @@ export default function Planner() {
           {/* Main Content */}
           <div className="md:col-span-2 space-y-6">
             {!sessionId ? (
-              // Input Form
-              <Card className="p-8 border-border/50">
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-2xl font-bold text-foreground mb-2">
-                      Descreva sua viagem
-                    </h2>
-                    <p className="text-muted-foreground">
-                      Digite seus desejos de viagem em linguagem natural. Quanto mais detalhes, melhor o plano!
-                    </p>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <label className="text-sm font-medium text-foreground">
-                          De onde você está saindo?
-                        </label>
-                        <Input
-                          placeholder="Ex: São Paulo, SP"
-                          value={originText}
-                          onChange={(e) => setOriginText(e.target.value)}
-                          disabled={isLoading}
-                          className="bg-background/50"
-                        />
-                      </div>
-                      
-                      <div className="space-y-2">
-                        <label className="text-sm font-medium text-foreground">
-                          Quantos dias de viagem?
-                        </label>
-                        <Input
-                          type="number"
-                          placeholder="Ex: 5"
-                          min="1"
-                          max="30"
-                          value={days}
-                          onChange={(e) => setDays(e.target.value)}
-                          disabled={isLoading}
-                          className="bg-background/50"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium text-foreground">
-                        Detalhes da Viagem
-                      </label>
-                      <Textarea
-                        placeholder="Ex: Viagem romântica, preferência por casa de praia, com foco em relaxamento e jantares. Orçamento máximo de R$ 3.000..."
-                        value={inputText}
-                        onChange={(e) => setInputText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                            e.preventDefault();
-                            if (!isLoading && inputText.length >= 10) {
-                              handleCreateSession();
-                            }
-                          }
-                        }}
-                        className="min-h-32 resize-none bg-background/50"
-                        disabled={isLoading}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex gap-4">
-                    <Button
-                      size="lg"
-                      onClick={handleCreateSession}
-                      disabled={isLoading || inputText.length < 10}
-                      className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground flex-1"
-                    >
-                      {isLoading ? (
-                        <>
-                          <Loader2 className="h-5 w-5 animate-spin" />
-                          Processando...
-                        </>
-                      ) : (
-                        <>
-                          <Send className="h-5 w-5" />
-                          Gerar Plano
-                        </>
-                      )}
-                    </Button>
-                  </div>
-
-                  <div className="p-4 rounded-lg bg-secondary/50 border border-border">
-                    <p className="text-sm text-muted-foreground">
-                      💡 <strong>Dica:</strong> Inclua informações sobre destino preferido, mês, orçamento, número de pessoas e estilo de viagem para melhores resultados.
-                    </p>
-                  </div>
-                </div>
-              </Card>
+              <PedidoForm inicial={PEDIDO_VAZIO} onCriado={setSessionId} />
             ) : (
               // Result Display
               <div className="space-y-6">
@@ -280,10 +153,7 @@ export default function Planner() {
                   <div className="flex flex-col sm:flex-row gap-4">
                     <Button
                       size="lg"
-                      onClick={() => {
-                        setSessionId(null);
-                        setInputText("");
-                      }}
+                      onClick={() => setSessionId(null)}
                       className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground flex-1"
                     >
                       Criar Novo Plano

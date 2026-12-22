@@ -58,7 +58,7 @@ export default function Login() {
             </div>
             <Input
               id="password"
-                autoComplete="current-password"
+              autoComplete="current-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

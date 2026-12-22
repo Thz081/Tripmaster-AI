@@ -41,7 +41,7 @@ export default function Register() {
             <Label htmlFor="email">Email</Label>
             <Input
               id="email"
-                autoComplete="email"
+              autoComplete="email"
               type="email"
               placeholder="email@exemplo.com"
               value={email}
@@ -53,7 +53,7 @@ export default function Register() {
             <Label htmlFor="username">Nome de Usuário</Label>
             <Input
               id="username"
-                autoComplete="username"
+              autoComplete="username"
               type="text"
               placeholder="seunome"
               value={username}
@@ -66,7 +66,7 @@ export default function Register() {
             <Label htmlFor="password">Senha</Label>
             <Input
               id="password"
-                autoComplete="new-password"
+              autoComplete="new-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
