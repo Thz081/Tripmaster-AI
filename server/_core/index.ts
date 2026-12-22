@@ -28,7 +28,10 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 async function startServer() {
-  const interrompidos = await markInterruptedSessions();
+  const interrompidos = await markInterruptedSessions().catch(error => {
+    console.error("[Banco] Não foi possível verificar os roteiros:", error);
+    return 0;
+  });
   if (interrompidos > 0) {
     console.log(`${interrompidos} roteiro(s) interrompido(s) na última parada`);
   }
