@@ -285,6 +285,24 @@ export async function updateSessionError(
 }
 
 /**
+ * Encerra roteiros que ficaram pela metade quando o servidor parou.
+ * A geração roda na memória, então nada os retomaria.
+ */
+export async function markInterruptedSessions(): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+
+  const [result] = await db
+    .update(sessions)
+    .set({
+      status: "error",
+      errorMessage: "A geração foi interrompida. Tente de novo.",
+    })
+    .where(inArray(sessions.status, ["pending", "processing"]));
+  return result.affectedRows;
+}
+
+/**
  * Delete a session by ID
  */
 export async function deleteSession(sessionId: string): Promise<void> {

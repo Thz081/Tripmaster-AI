@@ -5,6 +5,7 @@ import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { markInterruptedSessions } from "../db";
 import { serveStatic } from "./static";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -27,6 +28,11 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 async function startServer() {
+  const interrompidos = await markInterruptedSessions();
+  if (interrompidos > 0) {
+    console.log(`${interrompidos} roteiro(s) interrompido(s) na última parada`);
+  }
+
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
