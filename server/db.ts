@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { InsertUser, users, sessions, Session } from "../drizzle/schema";
 
@@ -82,17 +82,29 @@ export async function getUserByResetToken(token: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-export async function updateUserPassword(userId: number, passwordHash: string) {
+/** Troca a senha e gasta o link na mesma instrução. Devolve false se já foi usado. */
+export async function updatePasswordByResetToken(
+  tokenHash: string,
+  passwordHash: string
+): Promise<boolean> {
   const db = await getDb();
   if (!db) {
     throw new Error("Database not available");
   }
 
-  await db.update(users).set({
-    password: passwordHash,
-    sessionVersion: sql`${users.sessionVersion} + 1`,
-    updatedAt: new Date()
-  }).where(eq(users.id, userId));
+  const [result] = await db
+    .update(users)
+    .set({
+      password: passwordHash,
+      sessionVersion: sql`${users.sessionVersion} + 1`,
+      resetToken: null,
+      resetTokenExpiry: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(eq(users.resetToken, tokenHash), gt(users.resetTokenExpiry, new Date()))
+    );
+  return result.affectedRows > 0;
 }
 
 /**

@@ -14,7 +14,7 @@ import {
 import {
   getUserByEmailOrUsername,
   createUserLocal,
-  updateUserPassword,
+  updatePasswordByResetToken,
   updateUserResetToken,
   getUserByResetToken,
 } from "../db";
@@ -210,19 +210,23 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const user = await getUserByResetToken(hashDoToken(input.token));
+      const tokenHash = hashDoToken(input.token);
+      const user = await getUserByResetToken(tokenHash);
+      const tokenInvalido = new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Token inválido ou expirado.",
+      });
 
       if (!user || !user.resetTokenExpiry || new Date() > user.resetTokenExpiry) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Token inválido ou expirado.",
-        });
+        throw tokenInvalido;
       }
 
       const passwordHash = await bcrypt.hash(input.newPassword, 10);
 
-      await updateUserPassword(user.id, passwordHash);
-      await updateUserResetToken(user.id, null, null);
+      // Outro envio do mesmo link pode ter chegado antes
+      if (!(await updatePasswordByResetToken(tokenHash, passwordHash))) {
+        throw tokenInvalido;
+      }
 
       return { success: true };
     }),
