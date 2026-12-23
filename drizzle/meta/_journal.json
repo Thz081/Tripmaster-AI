@@ -22,6 +22,27 @@
       "when": 1779663777237,
       "tag": "0002_sleepy_talon",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1797915149310,
+      "tag": "0003_email_unico",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1797915154139,
+      "tag": "0004_indice_roteiros",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797916174289,
+      "tag": "0005_versao_da_sessao",
+      "breakpoints": true
     }
   ]
 }

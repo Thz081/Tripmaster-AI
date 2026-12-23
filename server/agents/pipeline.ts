@@ -1,3 +1,4 @@
+import type { Etapa } from "@shared/etapas";
 import { runAgent } from "./base";
 import {
   updateSessionStatus,
@@ -7,6 +8,15 @@ import {
 } from "../db";
 import { z } from "zod";
 import { PipelineContext, buildContextString } from "./utils";
+
+class RoteiroExcluido extends Error {}
+
+/** Registra a etapa. Se a pessoa excluiu o roteiro, para antes de gastar mais IA. */
+async function avancar(sessionId: string, etapa: Etapa) {
+  if (!(await updateSessionStatus(sessionId, "processing", etapa))) {
+    throw new RoteiroExcluido();
+  }
+}
 
 /**
  * Execute the pipeline of 8 agents.
@@ -23,17 +33,17 @@ export async function executePipeline(
 
   try {
     // 1. Orchestrator
-    await updateSessionStatus(sessionId, "processing", "orchestrator");
+    await avancar(sessionId, "orchestrator");
     context.orchestrator = await runAgent("orchestrator", userInput);
     await updateSessionContext(sessionId, context);
 
     // 2. Profile
-    await updateSessionStatus(sessionId, "processing", "profile");
+    await avancar(sessionId, "profile");
     context.profile = await runAgent("profile", userInput, context.orchestrator, jsonSchema);
     await updateSessionContext(sessionId, context);
 
     // 3. Destinations
-    await updateSessionStatus(sessionId, "processing", "destinations");
+    await avancar(sessionId, "destinations");
     const destContext = `User Profile:\n${JSON.stringify(context.profile)}`;
     context.destinations = await runAgent("destinations", userInput, destContext, jsonSchema);
     await updateSessionContext(sessionId, context);
@@ -41,33 +51,33 @@ export async function executePipeline(
     // 4. Sequential Execution: Transport, Accommodation, Experiences
     // These used to run in parallel, but causing massive Token Per Minute (TPM) spikes on free tier LLMs
     // Running sequentially prevents the 429 Payload Too Large / Rate Limit errors
-    await updateSessionStatus(sessionId, "processing", "transport");
+    await avancar(sessionId, "transport");
     const parallelContext = `User Profile:\n${JSON.stringify(context.profile)}\n\nDestination Options:\n${JSON.stringify(context.destinations)}`;
     
     const transport = await runAgent("transport", userInput, parallelContext, jsonSchema);
     context.transport = transport;
     await updateSessionContext(sessionId, context);
 
-    await updateSessionStatus(sessionId, "processing", "accommodation");
+    await avancar(sessionId, "accommodation");
     const accommodation = await runAgent("accommodation", userInput, parallelContext, jsonSchema);
     context.accommodation = accommodation;
     await updateSessionContext(sessionId, context);
 
-    await updateSessionStatus(sessionId, "processing", "experiences");
+    await avancar(sessionId, "experiences");
     const experiences = await runAgent("experiences", userInput, parallelContext, jsonSchema);
     context.experiences = experiences;
     await updateSessionContext(sessionId, context);
 
     // 5. Financial
     // Financial needs transport, accommodation and experiences costs
-    await updateSessionStatus(sessionId, "processing", "financial");
+    await avancar(sessionId, "financial");
     const financialContext = `Budget: ${context.profile?.budget_brl}\nTransport Costs:\n${JSON.stringify(context.transport)}\nAccommodation Costs:\n${JSON.stringify(context.accommodation)}\nExperiences Costs:\n${JSON.stringify(context.experiences)}`;
     context.financial = await runAgent("financial", userInput, financialContext, jsonSchema);
     await updateSessionContext(sessionId, context);
 
     // 6. Presentation
     // Presentation needs everything to build the final markdown
-    await updateSessionStatus(sessionId, "processing", "presentation");
+    await avancar(sessionId, "presentation");
     const finalContext = buildContextString(context);
     context.presentation = await runAgent("presentation", userInput, finalContext);
     await updateSessionContext(sessionId, context);
@@ -75,12 +85,13 @@ export async function executePipeline(
     // Finalize
     await updateSessionResult(sessionId, context.presentation || "");
     await updateSessionStatus(sessionId, "completed");
-
-    // TODO: Send notification to owner with destination and budget
   } catch (error) {
-    // Handle errors from agents
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    await updateSessionError(sessionId, errorMessage);
-    throw error;
+    if (error instanceof RoteiroExcluido) return;
+    // O motivo técnico fica no log. A pessoa recebe uma mensagem que ela entende
+    console.error(`[Roteiro ${sessionId}]`, error);
+    await updateSessionError(
+      sessionId,
+      "Não foi possível gerar o roteiro agora. Tente de novo em alguns minutos."
+    );
   }
 }

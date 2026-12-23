@@ -1,121 +1,70 @@
-import fs from "fs/promises";
-import path from "path";
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { z } from "zod";
+import type { Etapa } from "@shared/etapas";
+import { ENV } from "../_core/env";
 import { invokeLLM } from "../_core/llm";
-import { z } from "zod";
 
-/**
- * Load a prompt from the prompts directory
- */
-async function loadPrompt(agentName: string): Promise<string> {
-  const promptPath = path.join(
-    process.cwd(),
-    "server",
-    "agents",
-    "prompts",
-    `${agentName}.md`
-  );
+const MAX_TENTATIVAS = 3;
+const PASTA_PROMPTS = path.join(process.cwd(), "server", "agents", "prompts");
 
+/** A IA respondeu, mas o texto não serve. Vale pedir de novo com um aviso. */
+class RespostaInvalida extends Error {}
+
+function lerJSON<T>(texto: string, schema: z.ZodType<T>): T {
+  const bloco = texto.match(/\{[\s\S]*\}/);
+  if (!bloco) throw new RespostaInvalida("A resposta não tem JSON");
   try {
-    const content = await fs.readFile(promptPath, "utf-8");
-    return content;
+    return schema.parse(JSON.parse(bloco[0]));
   } catch (error) {
-    throw new Error(`Failed to load prompt for agent "${agentName}": ${error}`);
+    throw new RespostaInvalida(`JSON inválido: ${error}`);
   }
 }
 
 /**
- * Generic function to run an LLM agent
- * @param agentName - Name of the agent (used to load prompt file)
- * @param userInput - The user's input or context
- * @param context - Accumulated context from previous agents
- * @param schema - Optional Zod schema to validate structured JSON output
- * @returns The agent's response as a string, or parsed structured data if schema is provided
+ * Executa um agente. Com `schema`, exige JSON e devolve os dados validados.
+ * Se a primeira tentativa falhar e houver chave da Groq, as próximas usam a Groq.
  */
 export async function runAgent<T = string>(
-  agentName: string,
-  userInput: string,
-  context: string = "",
+  agente: Etapa,
+  pedido: string,
+  contexto = "",
   schema?: z.ZodType<T>
 ): Promise<T> {
-  let lastError: Error | null = null;
-  const maxRetries = 3;
+  const prompt = await fs.readFile(
+    path.join(PASTA_PROMPTS, `${agente}.md`),
+    "utf-8"
+  );
+  const mensagem = contexto
+    ? `${contexto}\n\n---\n\nPedido da pessoa:\n${pedido}`
+    : pedido;
 
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+  let ultimoErro: unknown;
+  for (let tentativa = 1; tentativa <= MAX_TENTATIVAS; tentativa++) {
+    const aviso =
+      ultimoErro instanceof RespostaInvalida
+        ? "\n\nATENÇÃO: a resposta anterior veio incompleta ou fora do formato. Responda com o JSON completo e mais curto."
+        : "";
     try {
-      // Load the system prompt for this agent
-      const systemPrompt = await loadPrompt(agentName);
-
-      // Build the user message with context if available
-      let userMessage = userInput;
-      if (context) {
-        userMessage = `${context}\n\n---\n\nNow, ${userInput}`;
-      }
-
-      // Se for uma tentativa de retry, avisa a IA para não cortar
-      if (attempt > 1) {
-        userMessage += `\n\nATENÇÃO: Sua resposta anterior foi cortada e o JSON ficou inválido. Por favor, certifique-se de retornar o JSON completo e fechado corretamente com chaves.`;
-      }
-
-      // Se for a primeira tentativa e LLM_PROVIDER for auto, tenta gemini. Se falhar, vai pro groq nas próximas!
-      const currentProvider = attempt === 1 ? undefined : "groq";
-
-      // Call the LLM
-      const response = await invokeLLM({
+      const resposta = await invokeLLM({
         messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userMessage as string },
+          { role: "system", content: prompt },
+          { role: "user", content: mensagem + aviso },
         ],
         responseFormat: schema ? { type: "json_object" } : undefined,
-        providerOverride: currentProvider,
+        providerOverride:
+          tentativa > 1 && ENV.groqApiKeys.length > 0 ? "groq" : undefined,
       });
-
-      // Extract the response content
-      const content = response.choices[0]?.message?.content;
-      if (!content) {
-        throw new Error(`No response from LLM for agent "${agentName}"`);
-      }
-
-      // Ensure content is a string
-      const contentStr = typeof content === 'string' ? content : JSON.stringify(content);
-      
-      if (schema) {
-        try {
-          // Find JSON block
-          const jsonMatch = contentStr.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
-          if (!jsonMatch) {
-            console.error(`[runAgent] ERROR: No JSON found on attempt ${attempt}. Raw output from ${agentName}:`, contentStr);
-            throw new Error("No JSON structure found in response");
-          }
-          const parsedJSON = JSON.parse(jsonMatch[0]);
-          // Validate with Zod
-          return schema.parse(parsedJSON);
-        } catch (parseError) {
-          console.error(`[runAgent] Parse error for ${agentName} on attempt ${attempt}:`, parseError);
-          throw parseError; // Caught by the outer try-catch for retry
-        }
-      }
-
-      return contentStr as unknown as T;
+      const texto = resposta.choices[0]?.message?.content?.trim();
+      if (!texto) throw new RespostaInvalida("A resposta veio vazia");
+      return schema ? lerJSON(texto, schema) : (texto as T);
     } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
-      console.warn(`[runAgent] Agent "${agentName}" failed attempt ${attempt}/${maxRetries}. Retrying...`);
+      ultimoErro = error;
+      console.warn(
+        `[${agente}] Tentativa ${tentativa}/${MAX_TENTATIVAS} falhou:`,
+        error instanceof Error ? error.message : error
+      );
     }
   }
-
-  throw new Error(`Agent "${agentName}" failed after ${maxRetries} attempts: ${lastError?.message}`);
-}
-
-/**
- * Legacy Parse JSON response (Use runAgent with schema instead)
- */
-export function parseAgentJSON(response: string): Record<string, unknown> {
-  try {
-    const jsonMatch = response.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      throw new Error("No JSON found in agent response");
-    }
-    return JSON.parse(jsonMatch[0]);
-  } catch (error) {
-    throw new Error(`Failed to parse agent JSON response: ${error}`);
-  }
+  throw new Error(`O agente ${agente} falhou`, { cause: ultimoErro });
 }

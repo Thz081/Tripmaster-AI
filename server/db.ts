@@ -1,7 +1,6 @@
-import { eq, desc, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, sessions, Session, InsertSession } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import { InsertUser, users, sessions, Session } from "../drizzle/schema";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -16,77 +15,6 @@ export async function getDb() {
     }
   }
   return _db;
-}
-
-export async function upsertUser(user: InsertUser): Promise<void> {
-  if (!user.openId) {
-    throw new Error("User openId is required for upsert");
-  }
-
-  const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot upsert user: database not available");
-    return;
-  }
-
-  try {
-    const values: InsertUser = {
-      openId: user.openId,
-    };
-    const updateSet: Record<string, unknown> = {};
-
-    const textFields = ["name", "email", "loginMethod"] as const;
-    type TextField = (typeof textFields)[number];
-
-    const assignNullable = (field: TextField) => {
-      const value = user[field];
-      if (value === undefined) return;
-      const normalized = value ?? null;
-      values[field] = normalized;
-      updateSet[field] = normalized;
-    };
-
-    textFields.forEach(assignNullable);
-
-    if (user.lastSignedIn !== undefined) {
-      values.lastSignedIn = user.lastSignedIn;
-      updateSet.lastSignedIn = user.lastSignedIn;
-    }
-    if (user.role !== undefined) {
-      values.role = user.role;
-      updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
-    }
-
-    if (!values.lastSignedIn) {
-      values.lastSignedIn = new Date();
-    }
-
-    if (Object.keys(updateSet).length === 0) {
-      updateSet.lastSignedIn = new Date();
-    }
-
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
-  } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
-    throw error;
-  }
-}
-
-export async function getUserByOpenId(openId: string) {
-  const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return undefined;
-  }
-
-  const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
-  return result.length > 0 ? result[0] : undefined;
 }
 
 /**
@@ -105,6 +33,14 @@ export async function getUserByEmailOrUsername(identifier: string) {
     .limit(1);
 
   return result.length > 0 ? result[0] : undefined;
+}
+
+export async function getUserById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return user;
 }
 
 export async function createUserLocal(user: InsertUser) {
@@ -146,16 +82,29 @@ export async function getUserByResetToken(token: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-export async function updateUserPassword(userId: number, passwordHash: string) {
+/** Troca a senha e gasta o link na mesma instrução. Devolve false se já foi usado. */
+export async function updatePasswordByResetToken(
+  tokenHash: string,
+  passwordHash: string
+): Promise<boolean> {
   const db = await getDb();
   if (!db) {
     throw new Error("Database not available");
   }
 
-  await db.update(users).set({
-    password: passwordHash,
-    updatedAt: new Date()
-  }).where(eq(users.id, userId));
+  const [result] = await db
+    .update(users)
+    .set({
+      password: passwordHash,
+      sessionVersion: sql`${users.sessionVersion} + 1`,
+      resetToken: null,
+      resetTokenExpiry: null,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(eq(users.resetToken, tokenHash), gt(users.resetTokenExpiry, new Date()))
+    );
+  return result.affectedRows > 0;
 }
 
 /**
@@ -186,6 +135,41 @@ export async function createSession(
 }
 
 /**
+ * Cria o roteiro se a pessoa não tiver outro em andamento.
+ * O bloqueio na linha do usuário evita dois pedidos simultâneos.
+ */
+export async function createSessionIfIdle(
+  userId: number,
+  inputText: string
+): Promise<string | null> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db.transaction(async tx => {
+    await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for("update");
+    const [emAndamento] = await tx
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          inArray(sessions.status, ["pending", "processing"])
+        )
+      )
+      .limit(1);
+    if (emAndamento) return null;
+
+    const id = crypto.randomUUID();
+    await tx.insert(sessions).values({ id, userId, inputText });
+    return id;
+  });
+}
+
+/**
  * Get a session by ID
  */
 export async function getSessionById(sessionId: string): Promise<Session | undefined> {
@@ -206,27 +190,33 @@ export async function getSessionById(sessionId: string): Promise<Session | undef
 /**
  * Get all sessions for a user
  */
-export async function getUserSessions(userId: number): Promise<Session[]> {
+export async function getUserSessions(userId: number) {
   const db = await getDb();
   if (!db) {
     throw new Error("Database not available");
   }
 
-  return await db
-    .select()
+  // Sem o contexto e o roteiro, que pesam e só aparecem ao abrir
+  return db
+    .select({
+      sessionId: sessions.id,
+      inputText: sessions.inputText,
+      status: sessions.status,
+      createdAt: sessions.createdAt,
+    })
     .from(sessions)
     .where(eq(sessions.userId, userId))
     .orderBy(desc(sessions.createdAt));
 }
 
 /**
- * Update session status and current agent
+ * Muda a situação e a etapa. Devolve false se o roteiro não existe mais.
  */
 export async function updateSessionStatus(
   sessionId: string,
   status: "pending" | "processing" | "completed" | "error",
   currentAgent?: string
-): Promise<void> {
+): Promise<boolean> {
   const db = await getDb();
   if (!db) {
     throw new Error("Database not available");
@@ -245,10 +235,11 @@ export async function updateSessionStatus(
     updateData.completedAt = new Date();
   }
 
-  await db
+  const [result] = await db
     .update(sessions)
     .set(updateData)
     .where(eq(sessions.id, sessionId));
+  return result.affectedRows > 0;
 }
 
 /**
@@ -313,6 +304,24 @@ export async function updateSessionError(
       updatedAt: new Date(),
     })
     .where(eq(sessions.id, sessionId));
+}
+
+/**
+ * Encerra roteiros que ficaram pela metade quando o servidor parou.
+ * A geração roda na memória, então nada os retomaria.
+ */
+export async function markInterruptedSessions(): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+
+  const [result] = await db
+    .update(sessions)
+    .set({
+      status: "error",
+      errorMessage: "A geração foi interrompida. Tente de novo.",
+    })
+    .where(inArray(sessions.status, ["pending", "processing"]));
+  return result.affectedRows;
 }
 
 /**

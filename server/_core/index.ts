@@ -3,11 +3,10 @@ import express from "express";
 import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-// OAuth removed for MVP
-import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { serveStatic, setupVite } from "./vite";
+import { markInterruptedSessions } from "../db";
+import { serveStatic } from "./static";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -29,12 +28,28 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 async function startServer() {
+  const interrompidos = await markInterruptedSessions().catch(error => {
+    console.error("[Banco] Não foi possível verificar os roteiros:", error);
+    return 0;
+  });
+  if (interrompidos > 0) {
+    console.log(`${interrompidos} roteiro(s) interrompido(s) na última parada`);
+  }
+
   const app = express();
   const server = createServer(app);
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
-  registerStorageProxy(app);
+  app.disable("x-powered-by");
+  app.use((_req, res, next) => {
+    res.set({
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      // O link de recuperação leva o token no endereço
+      "Referrer-Policy": "no-referrer",
+    });
+    next();
+  });
+  // As telas só enviam textos curtos
+  app.use(express.json({ limit: "100kb" }));
   // tRPC API
   app.use(
     "/api/trpc",
@@ -45,6 +60,7 @@ async function startServer() {
   );
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
+    const { setupVite } = await import("./vite");
     await setupVite(app, server);
   } else {
     serveStatic(app);
@@ -60,6 +76,15 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
+
+  // Ao atualizar a versão, termina os pedidos em andamento antes de sair
+  const encerrar = () => {
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.once("SIGTERM", encerrar);
+  process.once("SIGINT", encerrar);
 }
 
 startServer().catch(console.error);

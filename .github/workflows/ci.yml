@@ -41,7 +41,39 @@ jobs:
       - run: pnpm test
       - name: Migrar e testar no MySQL descartável
         env:
-          DATABASE_URL: mysql://runner:local_test@127.0.0.1:3306/app_test
+          DATABASE_URL: mysql://runner:local_test@127.0.0.1:3306/app_test?allowPublicKeyRetrieval=true
         run: |
           pnpm exec drizzle-kit migrate
           pnpm test:integration
+
+  docker:
+    name: Imagem Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MYSQL_PASSWORD: somente-para-este-teste
+      JWT_SECRET: somente-para-este-teste
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Subir o banco, criar as tabelas e iniciar a aplicação
+        run: docker compose up -d --build --wait mysql app
+      - name: Conferir a página e o banco
+        run: |
+          curl -sf http://127.0.0.1:3000/login > /dev/null
+          curl -sf http://127.0.0.1:3000/api/trpc/auth.register \
+            -H 'content-type: application/json' \
+            -d '{"json":{"email":"teste@example.com","username":"teste","password":"senha-de-teste"}}'
+      - if: failure()
+        run: docker compose logs
+
+  workflows:
+    name: Sintaxe dos workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color

@@ -1,63 +1,59 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import nodemailer from "nodemailer";
 import { publicProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { ENV } from "../_core/env";
+import { abrirSessao, encerrarSessao } from "../_core/session";
+import {
+  contarTentativaDeLogin,
+  pedidosDeRecuperacao,
+  tentativasDeLogin,
+} from "../limites";
 import {
   getUserByEmailOrUsername,
   createUserLocal,
-  updateUserPassword,
+  updatePasswordByResetToken,
   updateUserResetToken,
   getUserByResetToken,
 } from "../db";
 
-// Brute Force Protection (In-memory)
-// Keys: IP address or email/username
-// Values: { attempts: number, lockedUntil: number }
-const bruteForceMap = new Map<string, { attempts: number; lockedUntil: number }>();
-const MAX_ATTEMPTS = 5;
-const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
-
-function checkBruteForce(identifier: string) {
-  const record = bruteForceMap.get(identifier);
-  if (record) {
-    if (Date.now() < record.lockedUntil) {
-      throw new TRPCError({
-        code: "TOO_MANY_REQUESTS",
-        message: "Muitas tentativas falhas. Tente novamente em 15 minutos.",
-      });
-    } else if (Date.now() >= record.lockedUntil && record.attempts >= MAX_ATTEMPTS) {
-      // Reset after lockout period
-      bruteForceMap.delete(identifier);
-    }
-  }
-}
-
-function recordFailedAttempt(identifier: string) {
-  const record = bruteForceMap.get(identifier) || { attempts: 0, lockedUntil: 0 };
-  record.attempts += 1;
-  if (record.attempts >= MAX_ATTEMPTS) {
-    record.lockedUntil = Date.now() + LOCKOUT_MS;
-  }
-  bruteForceMap.set(identifier, record);
-}
-
-function clearFailedAttempts(identifier: string) {
-  bruteForceMap.delete(identifier);
-}
+const emailSchema = z.string().trim().toLowerCase().email("Email inválido");
+// O bcrypt ignora o que passa de 72 bytes
+const senhaSchema = z
+  .string()
+  .min(8, "A senha precisa ter pelo menos 8 caracteres")
+  .refine(
+    senha => new TextEncoder().encode(senha).length <= 72,
+    "A senha é longa demais"
+  );
+/** O banco guarda só o hash: quem ler a tabela não consegue usar o link */
+const hashDoToken = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
 
 export const authRouter = router({
+  /** Quem está conectado, ou null */
+  me: publicProcedure.query(({ ctx }) => ctx.user),
+
   register: publicProcedure
     .input(
       z.object({
-        email: z.string().email("Email inválido"),
-        username: z.string().min(3, "Nome de usuário muito curto"),
-        password: z.string().min(6, "Senha deve ter no mínimo 6 caracteres"),
+        email: emailSchema,
+        // Sem @, para ninguém se cadastrar com o e-mail de outra pessoa
+        username: z
+          .string()
+          .trim()
+          .min(3, "Nome de usuário muito curto")
+          .max(30, "Nome de usuário muito longo")
+          .regex(
+            /^[\p{L}\p{N}._-]+$/u,
+            "Use letras, números, ponto, hífen ou sublinhado no nome de usuário"
+          ),
+        password: senhaSchema,
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const existingUser = await getUserByEmailOrUsername(input.email);
       const existingUserByName = await getUserByEmailOrUsername(input.username);
 
@@ -70,36 +66,55 @@ export const authRouter = router({
 
       const passwordHash = await bcrypt.hash(input.password, 10);
 
-      const userId = await createUserLocal({
-        email: input.email,
-        username: input.username,
-        password: passwordHash,
-      });
+      let id: number;
+      try {
+        id = await createUserLocal({
+          email: input.email,
+          username: input.username,
+          password: passwordHash,
+        });
+      } catch (error) {
+        // Dois cadastros iguais ao mesmo tempo: o banco recusa o segundo
+        const causa = error instanceof Error ? error.cause ?? error : error;
+        if ((causa as { code?: string }).code !== "ER_DUP_ENTRY") throw error;
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Email ou nome de usuário já em uso",
+        });
+      }
 
-      return { success: true, userId };
+      if (ENV.cookieSecret) {
+        abrirSessao(ctx.req, ctx.res, { id, sessionVersion: 1 });
+      }
+      return { id, email: input.email, username: input.username };
     }),
 
   login: publicProcedure
     .input(
       z.object({
-        identifier: z.string().min(1, "Email ou usuário obrigatório"),
+        identifier: z
+          .string()
+          .min(1, "Email ou usuário obrigatório")
+          .max(320, "Email ou usuário muito longo"),
         password: z.string().min(1, "Senha obrigatória"),
       })
     )
-    .mutation(async ({ input }) => {
-      const lockIdentifier = input.identifier.toLowerCase();
+    .mutation(async ({ input, ctx }) => {
       if (!ENV.cookieSecret) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Autenticação indisponível.",
         });
       }
-      checkBruteForce(lockIdentifier);
-
       const user = await getUserByEmailOrUsername(input.identifier);
+      // A mesma conta pode ser escrita de vários jeitos: e-mail, usuário, acento
+      const chave = user
+        ? `conta:${user.id}`
+        : `nome:${input.identifier.toLowerCase()}`;
+      // Conta antes de conferir a senha, que é demorado
+      contarTentativaDeLogin(chave);
 
       if (!user || !user.password) {
-        recordFailedAttempt(lockIdentifier);
         throw new TRPCError({
           code: "UNAUTHORIZED",
           message: "Credenciais inválidas",
@@ -109,35 +124,27 @@ export const authRouter = router({
       const isValid = await bcrypt.compare(input.password, user.password);
 
       if (!isValid) {
-        recordFailedAttempt(lockIdentifier);
         throw new TRPCError({
           code: "UNAUTHORIZED",
           message: "Credenciais inválidas",
         });
       }
 
-      clearFailedAttempts(lockIdentifier);
+      tentativasDeLogin.limpar(chave);
 
-      const token = jwt.sign(
-        { userId: user.id },
-        ENV.cookieSecret,
-        { expiresIn: "7d" }
-      );
-
-      return {
-        token,
-        user: {
-          id: user.id,
-          email: user.email,
-          username: user.username,
-        },
-      };
+      abrirSessao(ctx.req, ctx.res, user);
+      return { id: user.id, email: user.email, username: user.username };
     }),
+
+  logout: publicProcedure.mutation(({ ctx }) => {
+    encerrarSessao(ctx.req, ctx.res);
+    return { success: true };
+  }),
 
   recoverPassword: publicProcedure
     .input(
       z.object({
-        email: z.string().email("Email inválido"),
+        email: emailSchema,
       })
     )
     .mutation(async ({ input }) => {
@@ -149,8 +156,12 @@ export const authRouter = router({
         });
       }
 
+      // Responde como sucesso para não revelar se o e-mail existe
+      if (pedidosDeRecuperacao.atingido(input.email)) return { success: true };
+      pedidosDeRecuperacao.registrar(input.email);
+
       const user = await getUserByEmailOrUsername(input.email);
-      if (!user) {
+      if (user?.email?.toLowerCase() !== input.email) {
         // Return success even if not found to prevent user enumeration
         return { success: true };
       }
@@ -160,7 +171,7 @@ export const authRouter = router({
       resetLink.searchParams.set("token", resetToken);
       const expiry = new Date(Date.now() + 1000 * 60 * 60); // 1 hour
 
-      await updateUserResetToken(user.id, resetToken, expiry);
+      await updateUserResetToken(user.id, hashDoToken(resetToken), expiry);
 
       const transporter = nodemailer.createTransport({
         service: "gmail",
@@ -195,23 +206,27 @@ export const authRouter = router({
     .input(
       z.object({
         token: z.string(),
-        newPassword: z.string().min(6, "Senha deve ter no mínimo 6 caracteres"),
+        newPassword: senhaSchema,
       })
     )
     .mutation(async ({ input }) => {
-      const user = await getUserByResetToken(input.token);
+      const tokenHash = hashDoToken(input.token);
+      const user = await getUserByResetToken(tokenHash);
+      const tokenInvalido = new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Token inválido ou expirado.",
+      });
 
       if (!user || !user.resetTokenExpiry || new Date() > user.resetTokenExpiry) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Token inválido ou expirado.",
-        });
+        throw tokenInvalido;
       }
 
       const passwordHash = await bcrypt.hash(input.newPassword, 10);
 
-      await updateUserPassword(user.id, passwordHash);
-      await updateUserResetToken(user.id, null, null);
+      // Outro envio do mesmo link pode ter chegado antes
+      if (!(await updatePasswordByResetToken(tokenHash, passwordHash))) {
+        throw tokenInvalido;
+      }
 
       return { success: true };
     }),

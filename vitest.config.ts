@@ -13,11 +13,13 @@ export default defineConfig(({ mode }) => ({
     },
   },
   test: {
+    // Os testes com banco usam as mesmas tabelas
+    fileParallelism: mode !== "integration",
     environment: "node",
-    include: mode === "integration" ? ["server/integration.test.ts"]
+    include: mode === "integration" ? ["server/**/*integration.test.ts"]
       : mode === "live" ? ["server/agents/llm.test.ts"]
       : ["server/**/*.test.ts", "server/**/*.spec.ts"],
     exclude: mode === "integration" || mode === "live" ? []
-      : ["server/integration.test.ts", "server/agents/llm.test.ts"],
+      : ["server/**/*integration.test.ts", "server/agents/llm.test.ts"],
   },
 }));

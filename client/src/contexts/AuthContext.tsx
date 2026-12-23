@@ -1,58 +1,44 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { useLocation } from "wouter";
-import { trpc } from "@/lib/trpc";
+import { createContext, useContext, type ReactNode } from "react";
 import { toast } from "sonner";
+import { trpc, type RouterOutputs } from "@/lib/trpc";
 
-interface User {
-  id: number;
-  email?: string | null;
-  username?: string | null;
-}
+type User = NonNullable<RouterOutputs["auth"]["me"]>;
 
 interface AuthContextType {
   user: User | null;
-  token: string | null;
-  login: (token: string, user: User) => void;
-  logout: () => void;
+  /** Ainda não se sabe se há uma sessão aberta */
+  isLoading: boolean;
   isAuthenticated: boolean;
+  login: (user: User) => void;
+  logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [, setLocation] = useLocation();
+  const utils = trpc.useUtils();
+  const me = trpc.auth.me.useQuery(undefined, { staleTime: 5 * 60_000 });
+  const sair = trpc.auth.logout.useMutation({
+    onSuccess: async () => {
+      utils.auth.me.setData(undefined, null);
+      // O próximo a entrar neste navegador não pode ver o histórico anterior
+      await utils.sessions.invalidate(undefined, { refetchType: "none" });
+      toast.success("Você saiu da conta");
+    },
+    onError: () => toast.error("Não foi possível sair. Tente de novo."),
+  });
 
-  useEffect(() => {
-    // Restore from localStorage
-    const storedToken = localStorage.getItem("auth_token");
-    const storedUser = localStorage.getItem("auth_user");
-    
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
-    }
-  }, []);
-
-  const login = (newToken: string, newUser: User) => {
-    setToken(newToken);
-    setUser(newUser);
-    localStorage.setItem("auth_token", newToken);
-    localStorage.setItem("auth_user", JSON.stringify(newUser));
-  };
-
-  const logout = () => {
-    setToken(null);
-    setUser(null);
-    localStorage.removeItem("auth_token");
-    localStorage.removeItem("auth_user");
-    toast.success("Deslogado com sucesso");
-    setLocation("/login");
-  };
-
+  const user = me.data ?? null;
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isAuthenticated: !!token }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        isLoading: me.isLoading,
+        isAuthenticated: user !== null,
+        login: novo => utils.auth.me.setData(undefined, novo),
+        logout: () => sair.mutate(),
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

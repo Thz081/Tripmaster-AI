@@ -1,45 +1,30 @@
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowRight, Plane, MapPin, DollarSign, Calendar, LogIn } from "lucide-react";
-import { useLocation, Link } from "wouter";
+import { Link } from "wouter";
+import { Cabecalho } from "@/components/Cabecalho";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function Home() {
-  const [, navigate] = useLocation();
   const { isAuthenticated } = useAuth();
-
-  const handleGetStarted = () => {
-    navigate("/planner");
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-secondary">
-      {/* Navigation */}
-      <nav className="sticky top-0 z-50 border-b border-border/40 bg-background/80 backdrop-blur-md">
-        <div className="container flex items-center justify-between py-4">
-          <div className="flex items-center gap-2">
-            <img src="/logo.png" alt="TripMaster AI Logo" className="w-8 h-8 rounded-lg object-cover" />
-            <span className="text-xl font-bold text-foreground">TripMaster AI</span>
-          </div>
-          <div className="flex items-center gap-4">
-            {isAuthenticated ? (
-              <Link href="/planner">
-                <Button variant="outline">Ir para o Painel</Button>
-              </Link>
-            ) : (
-              <Link href="/login">
-                <Button variant="ghost" className="gap-2">
-                  <LogIn className="h-4 w-4" /> Entrar
-                </Button>
-              </Link>
-            )}
-            <Button onClick={handleGetStarted} className="gap-2 hidden sm:flex">
-              Começar a Planejar <ArrowRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      </nav>
+      <Cabecalho>
+        {isAuthenticated ? (
+          <Button asChild variant="outline">
+            <Link href="/planner">Meus roteiros</Link>
+          </Button>
+        ) : (
+          <Button asChild variant="ghost">
+            <Link href="/login">
+              <LogIn /> Entrar
+            </Link>
+          </Button>
+        )}
+      </Cabecalho>
 
+      <main>
       {/* Hero Section */}
       <section className="relative overflow-hidden py-20 md:py-32">
         <div className="container">
@@ -59,12 +44,10 @@ export default function Home() {
               </div>
 
               <div className="flex flex-col sm:flex-row gap-4">
-                <Button
-                  size="lg"
-                  onClick={handleGetStarted}
-                  className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
-                >
-                  Começar Agora <ArrowRight className="h-5 w-5" />
+                <Button asChild size="lg">
+                  <Link href="/planner">
+                    Começar agora <ArrowRight />
+                  </Link>
                 </Button>
               </div>
 
@@ -79,8 +62,8 @@ export default function Home() {
                   <p className="text-sm text-muted-foreground">Personalizado</p>
                 </div>
                 <div>
-                  <div className="text-2xl font-bold text-primary">&lt;1min</div>
-                  <p className="text-sm text-muted-foreground">Tempo de Resposta</p>
+                  <div className="text-2xl font-bold text-primary">PDF</div>
+                  <p className="text-sm text-muted-foreground">Para levar na viagem</p>
                 </div>
               </div>
             </div>
@@ -91,7 +74,7 @@ export default function Home() {
               <div className="relative h-full rounded-3xl border border-border/50 bg-card p-8 flex flex-col justify-center items-center">
                 <div className="space-y-6 w-full">
                   <div className="space-y-2">
-                    <p className="text-sm font-medium text-muted-foreground">Exemplo de Input</p>
+                    <p className="text-sm font-medium text-muted-foreground">Exemplo de pedido</p>
                     <div className="p-4 rounded-lg bg-secondary/50 border border-border">
                       <p className="text-sm text-foreground">
                         Quero viajar com minha família para o Nordeste em julho, foco em praias e cultura, até R$ 6.000.
@@ -99,10 +82,10 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <p className="text-sm font-medium text-muted-foreground">Resultado Gerado</p>
+                    <p className="text-sm font-medium text-muted-foreground">Exemplo de resultado</p>
                     <div className="space-y-2">
                       <div className="p-3 rounded-lg bg-primary/10 border border-primary/20">
-                        <p className="text-xs font-medium text-primary">✓ Destino: Fernando de Noronha</p>
+                        <p className="text-xs font-medium text-primary">✓ Destino: João Pessoa e litoral sul</p>
                       </div>
                       <div className="p-3 rounded-lg bg-primary/10 border border-primary/20">
                         <p className="text-xs font-medium text-primary">✓ Transporte: R$ 1.600</p>
@@ -177,23 +160,22 @@ export default function Home() {
             <p className="text-lg text-muted-foreground mb-8 max-w-2xl mx-auto">
               Deixe a IA fazer o trabalho pesado. Você só precisa descrever o que quer.
             </p>
-            <Button
-              size="lg"
-              onClick={handleGetStarted}
-              className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
-            >
-              Começar Agora <ArrowRight className="h-5 w-5" />
+            <Button asChild size="lg">
+              <Link href="/planner">
+                Começar agora <ArrowRight />
+              </Link>
             </Button>
           </div>
         </div>
       </section>
 
-      {/* Footer */}
+      </main>
+
       <footer className="border-t border-border/40 py-8 bg-secondary/30">
         <div className="container">
           <div className="flex flex-col md:flex-row justify-between items-center">
             <div className="flex items-center gap-2 mb-4 md:mb-0">
-              <img src="/logo.png" alt="TripMaster AI Logo" className="w-6 h-6 rounded object-cover" />
+              <img src="/logo.webp" alt="" className="w-6 h-6 rounded object-cover" />
               <span className="font-semibold text-foreground">TripMaster AI</span>
             </div>
             <p className="text-sm text-muted-foreground">

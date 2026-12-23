@@ -1,0 +1,52 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: tripmaster
+      MYSQL_USER: tripmaster
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Configure MYSQL_PASSWORD no .env}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      # Pela rede: o socket responde antes de o banco aceitar conexões
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  # Cria ou atualiza as tabelas antes de a aplicação iniciar
+  migrar:
+    build: .
+    command: ["node", "dist/migrate.js"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://tripmaster:${MYSQL_PASSWORD:?Configure MYSQL_PASSWORD no .env}@mysql:3306/tripmaster?allowPublicKeyRetrieval=true
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: mysql://tripmaster:${MYSQL_PASSWORD:?Configure MYSQL_PASSWORD no .env}@mysql:3306/tripmaster?allowPublicKeyRetrieval=true
+      JWT_SECRET: ${JWT_SECRET:?Configure JWT_SECRET no .env}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_API_KEYS: ${GROQ_API_KEYS:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+
+volumes:
+  mysql_data:
