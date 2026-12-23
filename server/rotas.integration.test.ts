@@ -119,6 +119,66 @@ describe("acesso", () => {
   });
 });
 
+describe("limites", () => {
+  const erros = (resultados: PromiseSettledResult<unknown>[], code: string) =>
+    resultados.filter(r => r.status === "rejected" && r.reason.code === code)
+      .length;
+
+  it("confere no máximo 5 senhas, mesmo com tentativas simultâneas", async () => {
+    const { nome } = await novaConta();
+    const api = await navegador().api();
+    const resultados = await Promise.allSettled(
+      Array.from({ length: 20 }, (_, i) =>
+        api.auth.login({ identifier: nome, password: `errada-${i}` })
+      )
+    );
+    expect(erros(resultados, "UNAUTHORIZED")).toBe(5);
+    expect(erros(resultados, "TOO_MANY_REQUESTS")).toBe(15);
+  });
+
+  it("soma as tentativas por e-mail, usuário e variações do nome", async () => {
+    const { nome, email } = await novaConta();
+    const api = await navegador().api();
+    const errar = (identifier: string) =>
+      api.auth.login({ identifier, password: "errada" });
+    // O MySQL trata acento e maiúscula como iguais ao procurar a conta
+    for (const nomeUsado of [nome, email, nome.toUpperCase()]) {
+      await expect(errar(nomeUsado)).rejects.toMatchObject({
+        code: "UNAUTHORIZED",
+      });
+    }
+    const comAcento = nome.replace("pessoa", "pessoá");
+    await expect(errar(comAcento)).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+    await expect(errar(email)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    for (const nomeUsado of [nome, email, comAcento]) {
+      await expect(errar(nomeUsado)).rejects.toMatchObject({
+        code: "TOO_MANY_REQUESTS",
+      });
+    }
+  });
+
+  it("usa o link de recuperação uma vez, mesmo com dois envios juntos", async () => {
+    vi.stubEnv("SMTP_USER", "teste");
+    vi.stubEnv("SMTP_PASS", "teste");
+    vi.stubEnv("APP_PUBLIC_URL", "https://example.com");
+    const { email } = await novaConta();
+    const api = await navegador().api();
+    await api.auth.recoverPassword({ email });
+    vi.unstubAllEnvs();
+    const html: string = envio.mock.calls[0][0].html;
+    const token = html.match(/token=([\w-]+)/)![1];
+    const resultados = await Promise.allSettled(
+      ["primeira-senha", "segunda-senha"].map(newPassword =>
+        api.auth.resetPassword({ token, newPassword })
+      )
+    );
+    expect(resultados.filter(r => r.status === "fulfilled")).toHaveLength(1);
+    expect(erros(resultados, "BAD_REQUEST")).toBe(1);
+  });
+});
+
 describe("roteiros", () => {
   const pedido = { inputText: "Quero conhecer Recife em julho" };
 
@@ -154,6 +214,21 @@ describe("roteiros", () => {
 
     const [{ sessionId }] = await api.sessions.list();
     await updateSessionStatus(sessionId, "completed");
+    await expect(api.sessions.create(pedido)).resolves.toBeDefined();
+  });
+
+  it("excluir o roteiro não libera outro enquanto a IA ainda trabalha", async () => {
+    let terminar = () => {};
+    vi.mocked(executePipeline).mockImplementationOnce(
+      () => new Promise<void>(resolve => (terminar = resolve))
+    );
+    const api = await (await novaConta()).aba.api();
+    const { sessionId } = await api.sessions.create(pedido);
+    await api.sessions.delete({ sessionId });
+    await expect(api.sessions.create(pedido)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    terminar();
     await expect(api.sessions.create(pedido)).resolves.toBeDefined();
   });
 
