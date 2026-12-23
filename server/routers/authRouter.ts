@@ -7,9 +7,9 @@ import { TRPCError } from "@trpc/server";
 import { ENV } from "../_core/env";
 import { abrirSessao, encerrarSessao } from "../_core/session";
 import {
-  exigirLoginLiberado,
-  falhasDeLogin,
+  contarTentativaDeLogin,
   pedidosDeRecuperacao,
+  tentativasDeLogin,
 } from "../limites";
 import {
   getUserByEmailOrUsername,
@@ -92,24 +92,29 @@ export const authRouter = router({
   login: publicProcedure
     .input(
       z.object({
-        identifier: z.string().min(1, "Email ou usuário obrigatório"),
+        identifier: z
+          .string()
+          .min(1, "Email ou usuário obrigatório")
+          .max(320, "Email ou usuário muito longo"),
         password: z.string().min(1, "Senha obrigatória"),
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const lockIdentifier = input.identifier.toLowerCase();
       if (!ENV.cookieSecret) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Autenticação indisponível.",
         });
       }
-      exigirLoginLiberado(lockIdentifier);
-
       const user = await getUserByEmailOrUsername(input.identifier);
+      // A mesma conta pode ser escrita de vários jeitos: e-mail, usuário, acento
+      const chave = user
+        ? `conta:${user.id}`
+        : `nome:${input.identifier.toLowerCase()}`;
+      // Conta antes de conferir a senha, que é demorado
+      contarTentativaDeLogin(chave);
 
       if (!user || !user.password) {
-        falhasDeLogin.registrar(lockIdentifier);
         throw new TRPCError({
           code: "UNAUTHORIZED",
           message: "Credenciais inválidas",
@@ -119,14 +124,13 @@ export const authRouter = router({
       const isValid = await bcrypt.compare(input.password, user.password);
 
       if (!isValid) {
-        falhasDeLogin.registrar(lockIdentifier);
         throw new TRPCError({
           code: "UNAUTHORIZED",
           message: "Credenciais inválidas",
         });
       }
 
-      falhasDeLogin.limpar(lockIdentifier);
+      tentativasDeLogin.limpar(chave);
 
       abrirSessao(ctx.req, ctx.res, user);
       return { id: user.id, email: user.email, username: user.username };

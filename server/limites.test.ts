@@ -22,3 +22,8 @@ it("zera a contagem quando a pessoa acerta", () => {
   limite.limpar("ana");
   expect(limite.atingido("ana")).toBe(false);
 });
+
+it("confere e conta de uma vez", () => {
+  const limite = criarLimite(2, 1000);
+  expect(["ana", "ana", "ana"].map(limite.tentar)).toEqual([true, true, false]);
+});

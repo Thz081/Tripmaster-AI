@@ -13,7 +13,7 @@ export function criarLimite(maximo: number, janelaMs: number) {
     return registro;
   };
 
-  return {
+  const limite = {
     atingido: (chave: string) => (buscar(chave)?.total ?? 0) >= maximo,
     registrar(chave: string) {
       // Evita que nomes inventados ocupem a memória para sempre
@@ -26,15 +26,22 @@ export function criarLimite(maximo: number, janelaMs: number) {
       });
     },
     limpar: (chave: string) => void registros.delete(chave),
+    /** Confere e conta de uma vez, para pedidos simultâneos não passarem juntos */
+    tentar(chave: string) {
+      if (limite.atingido(chave)) return false;
+      limite.registrar(chave);
+      return true;
+    },
   };
+  return limite;
 }
 
 const MINUTO = 60_000;
-export const falhasDeLogin = criarLimite(5, 15 * MINUTO);
+export const tentativasDeLogin = criarLimite(5, 15 * MINUTO);
 export const pedidosDeRecuperacao = criarLimite(3, 60 * MINUTO);
 
-export function exigirLoginLiberado(chave: string) {
-  if (falhasDeLogin.atingido(chave)) {
+export function contarTentativaDeLogin(chave: string) {
+  if (!tentativasDeLogin.tentar(chave)) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
       message: "Muitas tentativas falhas. Tente novamente em 15 minutos.",
