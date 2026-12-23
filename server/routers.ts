@@ -12,6 +12,26 @@ import { calcularProgresso } from "@shared/etapas";
 import { authRouter } from "./routers/authRouter";
 import { TRPCError } from "@trpc/server";
 
+/** Quem tem agentes trabalhando agora, mesmo que já tenha excluído o roteiro */
+const gerando = new Set<number>();
+
+async function iniciarRoteiro(userId: number, inputText: string) {
+  if (gerando.has(userId)) return null;
+  gerando.add(userId);
+  let sessionId: string | null = null;
+  try {
+    sessionId = await createSessionIfIdle(userId, inputText);
+  } finally {
+    if (!sessionId) gerando.delete(userId);
+  }
+  if (sessionId) {
+    void executePipeline(sessionId, inputText)
+      .catch(console.error)
+      .finally(() => gerando.delete(userId));
+  }
+  return sessionId;
+}
+
 /** Responde igual para roteiro inexistente e roteiro de outra pessoa */
 async function buscarRoteiroDaPessoa(sessionId: string, userId: number) {
   const session = await getSessionById(sessionId);
@@ -41,17 +61,13 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input, ctx }) => {
-        const sessionId = await createSessionIfIdle(
-          ctx.user.id,
-          input.inputText
-        );
+        const sessionId = await iniciarRoteiro(ctx.user.id, input.inputText);
         if (!sessionId) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "Espere o roteiro em andamento terminar para criar outro",
           });
         }
-        void executePipeline(sessionId, input.inputText).catch(console.error);
         return { sessionId };
       }),
 
